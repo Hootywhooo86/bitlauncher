@@ -42,7 +42,16 @@ class SceneView(context: Context) : View(context) {
 
     /** Weather to show; null when weather is off or unknown (then the sky is just the time of day). */
     var sky: Sky? = null
-        set(v) { if (field != v) { field = v; regenerate(); updateAnimation() } }
+        set(v) {
+            if (field != v) {
+                // The rain has stopped: a rainbow, for a while, if it's daytime.
+                val wasWet = field == Sky.RAIN || field == Sky.STORM
+                if (wasWet && v != Sky.RAIN && v != Sky.STORM && v != Sky.SNOW && light.day > 0.5f) rainbowUntil = System.currentTimeMillis() + 45 * 60_000L
+                field = v
+                regenerate()
+                updateAnimation()
+            }
+        }
 
     /** "auto" follows the clock; "dawn", "day", "dusk" or "night" holds the scene there. */
     var timeOfDay = "auto"
@@ -54,6 +63,25 @@ class SceneView(context: Context) : View(context) {
 
     /** Seasons and events by date, and rare visitors. */
     val fx = SceneFx()
+
+    /** Told about things worth a trophy: "train", "star", "deer", "rainbow", "full_moon"... */
+    var onEvent: ((String) -> Unit)? = null
+        set(v) { field = v; fx.onEvent = v }
+
+    /** Rainbows after rain, lightning bolts, the full moon and its wolf. */
+    var weatherEvents = true
+        set(v) { if (field != v) { field = v; regenerate() } }
+
+    /** The cheat code's gold train. */
+    var goldTrain = false
+
+    /** One small surprise a day; [surpriseShown] remembers the day it came. */
+    var surprises = false
+    var surpriseDay: () -> Int = { 0 }
+    var surpriseShown: (Int) -> Unit = {}
+    private var rainbowTrain = false
+    private var rainbowUntil = 0L
+    private var fullMoon = false
     var seasons: Boolean
         get() = fx.seasonsOn
         set(v) { if (fx.seasonsOn != v) { fx.seasonsOn = v; updateAnimation(); invalidate() } }
@@ -92,6 +120,7 @@ class SceneView(context: Context) : View(context) {
             trainTick++
             if (trainX > vw + 4) {
                 trainX = Float.NaN
+                rainbowTrain = false
                 scheduleTrain(60_000L + Random.nextLong(60_000L))
             } else {
                 main.postDelayed(this, 33)
@@ -111,6 +140,7 @@ class SceneView(context: Context) : View(context) {
         if (scene != "railway" || windowVisibility != VISIBLE || !Pixel.motion(context) || savingPower() || !trainX.isNaN()) return
         trainX = -TrainArt.length(trainCars).toFloat()
         main.post(trainFrame)
+        onEvent?.invoke("train")
     }
 
     private fun stopTrain() {
@@ -128,7 +158,8 @@ class SceneView(context: Context) : View(context) {
         TrainArt.draw({ x0, y0, w, h, c ->
             particlePaint.color = c
             canvas.drawRect(x0, y0, x0 + w, y0 + h, particlePaint)
-        }, x, base, accent, trainCars, trainTick, true, { Painter.lit(it, light) }, night)
+        }, x, base, if (goldTrain) TrainArt.GOLD[0] else accent, trainCars, trainTick, true, { Painter.lit(it, light) }, night,
+            carColors = if (goldTrain) TrainArt.GOLD else if (rainbowTrain) TrainArt.RAINBOW else null)
     }
     private var flash = 0f
     private val frame = object : Runnable {
@@ -146,6 +177,7 @@ class SceneView(context: Context) : View(context) {
             if (timeBucket() != bucket) regenerate()
             fx.season = Seasons.now()
             maybeVisit()
+            maybeSurprise()
             main.postDelayed(this, 60_000)
         }
     }
@@ -209,8 +241,16 @@ class SceneView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val light = Light.fixed(timeOfDay) ?: Light.at(now, sunrise, sunset)
         this.light = light
+        val night = light.day < 0.3f
+        val full = weatherEvents && Moon.isFull(now) && night && (weather == null || weather == Sky.CLEAR || weather == Sky.CLOUDY)
+        if (full && !fullMoon) onEvent?.invoke("full_moon")
+        fullMoon = full
+        fx.wolf = full && sceneKey != "city"
+        val bow = weatherEvents && now < rainbowUntil && light.day > 0.5f
+        if (bow && !fx.rainbow) onEvent?.invoke("rainbow")
+        fx.rainbow = bow
         worker.execute {
-            val skyPixels = Painter.sky(w, h, light, weather)
+            val skyPixels = Painter.sky(w, h, light, weather, full)
             val layerBitmaps = Painter.layers(sceneKey, w, h, light, FACTORS, MAX_SCREENS).map { (lw, px) ->
                 Bitmap.createBitmap(px, lw, h, Bitmap.Config.ARGB_8888)
             }
@@ -229,6 +269,7 @@ class SceneView(context: Context) : View(context) {
         canvas.save()
         canvas.scale(block.toFloat(), block.toFloat())
         canvas.drawBitmap(sky, 0f, 0f, paint)
+        fx.drawSky(canvas)
         layers.forEachIndexed { i, bmp ->
             val dx = -(scroll * FACTORS.getOrElse(i) { 0.5f } * vw)
             canvas.drawBitmap(bmp, Math.round(dx).toFloat(), 0f, paint)
@@ -242,6 +283,7 @@ class SceneView(context: Context) : View(context) {
     // ---------------------------------------------------------------- weather particles
 
     private fun isNight() = light.day < 0.3f
+    val isNightNow: Boolean get() = isNight()
     private fun isDawn() = light.warm > 0.2f && light.dayProgress < 0.3f
     private fun falling() = sky == Sky.RAIN || sky == Sky.SNOW || sky == Sky.STORM
 
@@ -251,6 +293,25 @@ class SceneView(context: Context) : View(context) {
         if (Random.nextInt(chance) != 0) return false
         val went = fx.maybeVisit(isNight(), isDawn(), scene)
         if (went) updateAnimation()
+        return went
+    }
+
+    /** Today's surprise, once a day, at its own hour. */
+    fun maybeSurprise(force: Boolean = false): Boolean {
+        if (!surprises || windowVisibility != VISIBLE || !Pixel.motion(context) || savingPower()) return false
+        val cal = java.util.Calendar.getInstance()
+        val day = cal.get(java.util.Calendar.YEAR) * 1000 + cal.get(java.util.Calendar.DAY_OF_YEAR)
+        if (surpriseDay() == day && !force) return false
+        val kind = Surprises.forDay(day)
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        if (!force && hour < Surprises.hourFor(day, kind)) return false
+        val went = if (kind == "train") {
+            if (scene != "railway") false else { rainbowTrain = true; scheduleTrain(500); onEvent?.invoke("surprise"); true }
+        } else fx.surprise(kind, isNight())
+        if (went) {
+            surpriseShown(day)
+            updateAnimation()
+        }
         return went
     }
 
@@ -299,7 +360,10 @@ class SceneView(context: Context) : View(context) {
         }
         if (sky == Sky.STORM) {
             flash = max(0f, flash - 0.15f)
-            if (Random.nextInt(140) == 0) flash = 1f
+            if (Random.nextInt(140) == 0) {
+                flash = 1f
+                if (weatherEvents) fx.strike()
+            }
         }
     }
 
@@ -387,7 +451,7 @@ private typealias Rect = (Int, Int, Int, Int, Int) -> Unit
 object Painter {
     private fun mix(a: Int, b: Int, t: Float) = blend(a, b, t.coerceIn(0f, 1f))
 
-    fun sky(w: Int, h: Int, light: Light, weather: Sky?): IntArray {
+    fun sky(w: Int, h: Int, light: Light, weather: Sky?, fullMoon: Boolean = false): IntArray {
         var top = mix(0xFF0A0B26.toInt(), 0xFF3F7FD0.toInt(), light.day)
         var bottom = mix(0xFF22204E.toInt(), 0xFFA6D6F2.toInt(), light.day)
         bottom = mix(bottom, 0xFFF4895F.toInt(), light.warm * 0.75f)
@@ -431,15 +495,17 @@ object Painter {
             val p = if (isDay) light.dayProgress else light.nightProgress
             val cx = (p * w).toInt()
             val cy = (horizon - sin(p * PI).toFloat() * horizon * 0.7f).toInt()
-            val radius = if (isDay) 6 else 5
+            val radius = if (isDay) 6 else if (fullMoon) 6 else 5
             val color = if (isDay) mix(0xFFFFE27A.toInt(), 0xFFFF9C5A.toInt(), light.warm) else 0xFFE8E8F2.toInt()
             for (dy in -radius..radius) for (dx in -radius..radius) {
                 if (dx * dx + dy * dy > radius * radius) continue
                 // The moon is a crescent: a second disc bites it.
-                if (!isDay && (dx - 2) * (dx - 2) + (dy + 1) * (dy + 1) <= radius * radius - 3) continue
+                if (!isDay && !fullMoon && (dx - 2) * (dx - 2) + (dy + 1) * (dy + 1) <= radius * radius - 3) continue
                 val x = cx + dx
                 val y = cy + dy
-                if (x in 0 until w && y in 0 until h) px[y * w + x] = color
+                // A full moon gets its seas: a few greyer pixels.
+                val sea = !isDay && fullMoon && ((dx == -2 && dy in -2..-1) || (dx in 1..2 && dy == 1) || (dx == 0 && dy == 3) || (dx == 3 && dy == -2))
+                if (x in 0 until w && y in 0 until h) px[y * w + x] = if (sea) 0xFFB8BACB.toInt() else color
             }
         }
         return px

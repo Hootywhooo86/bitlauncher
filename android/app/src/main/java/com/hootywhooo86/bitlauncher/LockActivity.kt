@@ -926,6 +926,8 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
         val full = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0) == android.os.BatteryManager.BATTERY_STATUS_FULL || pct >= 100
         charge.style = style
         charge.level = pct
+        // Watched it fill up: say so, once.
+        if (full && charge.charging && charge.level >= 100) Sounds.play(this, "voice_charged", Toggles.VOICE, 0.8f)
         charge.charging = !full
         val estimate = if (!full && android.os.Build.VERSION.SDK_INT >= 28)
             fullIn(getSystemService(android.os.BatteryManager::class.java).computeChargeTimeRemaining()) else null
@@ -942,6 +944,7 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
     fun leave() {
         if (leaving) return
         leaving = true
+        if (!Sounds.play(this, "voice_ready", Toggles.VOICE, 0.8f)) Sounds.play(this, "sfx_unlock")
         val root = root
         if (root == null || !Pixel.motion(this) || root.width == 0) {
             host.close()

@@ -329,7 +329,50 @@ class Prefs(context: Context) {
         else -> 50
     }
 
+    // ---------------------------------------------------------------- fun: toggles, trophies, stats
+
+    /** An on/off switch from [Toggles], stored as t_<key>. */
+    fun toggle(key: String, default: Boolean): Boolean = sp.getBoolean("t_$key", default)
+    fun setToggle(key: String, on: Boolean) = sp.edit().putBoolean("t_$key", on).apply()
+
+    var trophies: Set<String>
+        get() = sp.getStringSet("trophies", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("trophies", v).apply()
+
+    /** Apps opened from home at least once, for the Explorer trophy. */
+    var appsOpened: Set<String>
+        get() = sp.getStringSet("appsOpened", emptySet())!!.toSet()
+        set(v) = sp.edit().putStringSet("appsOpened", v).apply()
+
+    fun stat(name: String): Int = sp.getInt("stat_$name", 0)
+    fun setStat(name: String, v: Int) = sp.edit().putInt("stat_$name", v).apply()
+
+    /** The gold train from the cheat code. */
+    var goldTrain: Boolean
+        get() = sp.getBoolean("goldTrain", false)
+        set(v) = sp.edit().putBoolean("goldTrain", v).apply()
+
+    /** The last day (yyyyDDD) a daily surprise showed. */
+    var surpriseDay: Int
+        get() = sp.getInt("surpriseDay", 0)
+        set(v) = sp.edit().putInt("surpriseDay", v).apply()
+
+    private fun funJson() = JSONObject().apply {
+        put("toggles", JSONObject().apply { for (t in Toggles.FUN) put(t.key, toggle(t.key, t.default)) })
+        put("trophies", JSONArray(trophies.toList()))
+        put("stats", JSONObject().apply { for (k in sp.all.keys) if (k.startsWith("stat_")) put(k.removePrefix("stat_"), sp.getInt(k, 0)) })
+        put("goldTrain", goldTrain)
+    }
+
+    private fun restoreFun(o: JSONObject) {
+        o.optJSONObject("toggles")?.let { t -> for (k in t.keys()) setToggle(k, t.getBoolean(k)) }
+        o.optJSONArray("trophies")?.let { a -> trophies = (0 until a.length()).map { a.getString(it) }.toSet() }
+        o.optJSONObject("stats")?.let { st -> for (k in st.keys()) setStat(k, st.getInt(k)) }
+        goldTrain = o.optBoolean("goldTrain", goldTrain)
+    }
+
     fun toJson(): JSONObject = JSONObject()
+        .put("fun", funJson())
         .put("iconSize", iconSize)
         .put("labels", labels)
         .put("accent", accent)
@@ -442,6 +485,7 @@ class Prefs(context: Context) {
         iconPack = o.optString("iconPack", iconPack)
         o.optJSONObject("renamed")?.let { r -> renamed = r.keys().asSequence().associateWith { r.getString(it) } }
         o.optJSONArray("hidden")?.let { a -> hidden = (0 until a.length()).map { a.getString(it) }.toSet() }
+        o.optJSONObject("fun")?.let { restoreFun(it) }
         touch()
     }
 }

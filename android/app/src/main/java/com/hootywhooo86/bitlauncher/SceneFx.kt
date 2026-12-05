@@ -56,7 +56,17 @@ class SceneFx {
     // Fireworks: cx, cy, age, colour index (age < 0 = waiting).
     internal val bursts = Array(4) { floatArrayOf(0f, 0f, -1f, 0f) }
 
-    private enum class Kind { STAR, PLANE, DEER }
+    private enum class Kind { STAR, PLANE, DEER, BALLOON, UFO, KITE }
+
+    /** Told when something worth a trophy happens: "star", "plane", "deer", "fireworks", "surprise". */
+    var onEvent: ((String) -> Unit)? = null
+
+    /** Weather events: a rainbow in the sky, a wolf under a full moon. Set by the scene. */
+    var rainbow = false
+    var wolf = false
+    private var boltT = 0
+    private val bolt = IntArray(24)
+    private var fireworksSeen = false
 
     private var visitor: Kind? = null
     private var vx = 0f
@@ -72,7 +82,7 @@ class SceneFx {
     }
 
     /** Does anything need the animation running right now? */
-    fun busy(night: Boolean): Boolean = visitor != null || (seasonsOn && when (season) {
+    fun busy(night: Boolean): Boolean = visitor != null || boltT > 0 || (seasonsOn && when (season) {
         Seasons.AUTUMN, Seasons.SPRING, Seasons.WINTER, Seasons.NEW_YEAR -> true
         Seasons.SUMMER -> night
         else -> false
@@ -86,15 +96,46 @@ class SceneFx {
             if (dawn && scene in setOf("railway", "prairie", "rockies")) add(Kind.DEER)
         }
         if (choices.isEmpty()) return false
-        val k = choices[rnd.nextInt(choices.size)]
+        send(choices[rnd.nextInt(choices.size)])
+        return true
+    }
+
+    private fun send(k: Kind) {
         visitor = k
         vt = 0
         when (k) {
             Kind.STAR -> { vx = rnd.nextFloat() * vw * 0.6f; vy = vh * (0.05f + rnd.nextFloat() * 0.15f) }
             Kind.PLANE -> { vx = -6f; vy = vh * (0.12f + rnd.nextFloat() * 0.12f) }
             Kind.DEER -> { vx = -10f; vy = vh * 0.62f + 12 }
+            Kind.BALLOON -> { vx = -10f; vy = vh * 0.4f }
+            Kind.UFO -> { vx = -10f; vy = vh * 0.18f }
+            Kind.KITE -> { vx = vw * 0.25f; vy = vh * 0.62f }
         }
+        onEvent?.invoke(k.name.lowercase())
+    }
+
+    /** Today's surprise: "balloon" or "kite" by day, "ufo" by night. False if it can't come now. */
+    fun surprise(kind: String, night: Boolean): Boolean {
+        if (visitor != null) return false
+        val k = when (kind) {
+            "balloon" -> Kind.BALLOON.takeIf { !night }
+            "kite" -> Kind.KITE.takeIf { !night }
+            "ufo" -> Kind.UFO.takeIf { night }
+            else -> null
+        } ?: return false
+        send(k)
+        onEvent?.invoke("surprise")
         return true
+    }
+
+    /** A lightning bolt for a few frames, from the cloud to the horizon. */
+    fun strike() {
+        boltT = 5
+        var x = (vw * (0.15f + rnd.nextFloat() * 0.7f)).toInt()
+        for (i in bolt.indices) {
+            bolt[i] = x
+            x += rnd.nextInt(5) - 2
+        }
     }
 
     fun step(night: Boolean) {
@@ -110,6 +151,7 @@ class SceneFx {
         }
         if (seasonsOn && season == Seasons.NEW_YEAR) for (b in bursts) {
             if (b[2] < 0) {
+                if (!fireworksSeen && rnd.nextInt(20) == 0) { fireworksSeen = true; onEvent?.invoke("fireworks") }
                 if (rnd.nextInt(20) == 0) { b[0] = vw * (0.15f + rnd.nextFloat() * 0.7f); b[1] = vh * (0.1f + rnd.nextFloat() * 0.25f); b[2] = 0f; b[3] = rnd.nextInt(4).toFloat() }
             } else if (++b[2] > 26) b[2] = -1f
         }
@@ -117,8 +159,17 @@ class SceneFx {
             Kind.STAR -> { vx += 3.2f; vy += 1.1f; if (++vt > 14) visitor = null }
             Kind.PLANE -> { vx += 0.25f; if (vx > vw + 6) visitor = null }
             Kind.DEER -> { if (vt < 140) vx += 0.35f else if (vt > 220) vx += 0.5f; vt++; if (vx > vw + 12) visitor = null }
+            Kind.BALLOON -> { vx += 0.12f; vy -= 0.03f; vt++; if (vx > vw + 10) visitor = null }
+            Kind.UFO -> {
+                // Zips in, hovers with its beam on, zips off.
+                vt++
+                if (vt < 60) vx += 1.4f else if (vt > 160) { vx += 2.2f; vy -= 0.6f }
+                if (vx > vw + 12 || vy < -10) visitor = null
+            }
+            Kind.KITE -> { vt++; if (vt > 900) { vx += 0.6f; vy -= 0.4f }; if (vy < -20) visitor = null }
             null -> {}
         }
+        if (boltT > 0) boltT--
     }
 
     private fun px(c: Canvas, x: Float, y: Float, color: Int, w: Float = 1f, h: Float = 1f) {
@@ -128,8 +179,40 @@ class SceneFx {
         c.drawRect(sx, sy, sx + w, sy + h, p)
     }
 
+    /** Things that belong behind the hills: the rainbow. */
+    fun drawSky(c: Canvas) {
+        if (!rainbow) return
+        val bands = intArrayOf(0xFFE5484D.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFD34D.toInt(), 0xFF5FAF4E.toInt(), 0xFF3EA6FF.toInt(), 0xFF7C5CFF.toInt())
+        val cx = vw * 0.62f
+        val cy = vh * 0.62f
+        val r0 = vw * 0.42f
+        for ((i, col) in bands.withIndex()) {
+            val r = r0 - i * 1.5f
+            p.color = Color.argb(120, Color.red(col), Color.green(col), Color.blue(col))
+            var x = (cx - r).toInt()
+            while (x <= (cx + r).toInt()) {
+                val dy = kotlin.math.sqrt((r * r - (x - cx) * (x - cx)).coerceAtLeast(0f))
+                val y = (cy - dy).toInt()
+                c.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 2f, p)
+                x++
+            }
+        }
+    }
+
     /** Draw on the scene's grid (the canvas is already scaled to it). */
     fun draw(c: Canvas, night: Boolean) {
+        if (boltT > 0) {
+            val horizon = (vh * 0.62f).toInt()
+            val stepY = horizon / bolt.size
+            for (i in bolt.indices) px(c, bolt[i].toFloat(), (i * stepY).toFloat(), if (boltT % 2 == 0) 0xFFF4F1FF.toInt() else 0xFFC9D3F0.toInt(), 1f, stepY + 1f)
+        }
+        if (wolf) {
+            // A wolf on the near hill, nose to the moon.
+            val ink = 0xFF0E1020.toInt()
+            val wx = vw * 0.78f
+            val wy = vh * 0.62f - 9
+            for ((r, line) in WOLF.withIndex()) for ((col, ch) in line.withIndex()) if (ch == 'o') px(c, wx + col, wy + r, ink)
+        }
         if (seasonsOn) when (season) {
             Seasons.AUTUMN -> {
                 val leaf = intArrayOf(0xFFC0543A.toInt(), 0xFFFF9F1C.toInt(), 0xFFE5484D.toInt())
@@ -190,11 +273,74 @@ class SceneFx {
                 if ((t / 8) % 2 == 0) px(c, vx + 5, vy, 0xFFE5484D.toInt()) else px(c, vx - 1, vy, 0xFFF4F1FF.toInt())
             }
             Kind.DEER -> deer(c, vx, vy)
+            Kind.BALLOON -> balloon(c, vx, vy + sin(t * 0.05f) * 2)
+            Kind.UFO -> ufo(c, vx, vy + sin(t * 0.2f), vt in 60..160)
+            Kind.KITE -> kite(c, vx, vy)
             null -> {}
         }
     }
 
+    private fun balloon(c: Canvas, x: Float, y: Float) {
+        val stripes = intArrayOf(0xFFE5484D.toInt(), 0xFFFFD34D.toInt(), 0xFF3EA6FF.toInt())
+        val shape = intArrayOf(3, 5, 7, 7, 7, 7, 5, 3, 1)
+        for ((r, w) in shape.withIndex()) for (k in 0 until w) {
+            val cx = x + (7 - w) / 2 + k
+            px(c, cx, y + r, if (k == 0 && r in 1..5) hi(stripes[(k + 7 - w) / 2 % 3]) else stripes[((cx - x).toInt() / 2) % 3])
+        }
+        px(c, x + 2, y + 9, 0xFF5A3A24.toInt(), 1f, 2f)
+        px(c, x + 4, y + 9, 0xFF5A3A24.toInt(), 1f, 2f)
+        px(c, x + 2, y + 11, 0xFF8A5A3A.toInt(), 3f, 2f) // the basket
+    }
+
+    private fun ufo(c: Canvas, x: Float, y: Float, beam: Boolean) {
+        if (beam) {
+            val ground = vh * 0.62f + 10
+            var yy = y + 3
+            var w = 3f
+            while (yy < ground) {
+                px(c, x + 4 - w / 2, yy, Color.argb(70, 140, 255, 170), w, 1f)
+                yy += 1f
+                w += 0.25f
+            }
+        }
+        px(c, x + 3, y - 2, 0xFFA7F3D0.toInt(), 3f, 2f) // dome
+        px(c, x, y, 0xFF8A93A8.toInt(), 9f, 2f)
+        px(c, x + 1, y, 0xFFC4CAD8.toInt(), 7f, 1f)
+        px(c, x + 2, y + 2, 0xFF5B6478.toInt(), 5f, 1f)
+        for (k in 0 until 3) px(c, x + 1 + k * 3, y + 1, if ((t / 4 + k) % 3 == 0) 0xFFFFD34D.toInt() else 0xFFE5484D.toInt())
+    }
+
+    private fun kite(c: Canvas, x: Float, y: Float) {
+        // Flies on a string from the ground, bobbing in the wind.
+        val kx = x + 18 + sin(t * 0.04f) * 3
+        val ky = y - 60 + cos(t * 0.05f) * 2
+        val steps = 30
+        for (i in 0..steps) {
+            val f = i / steps.toFloat()
+            px(c, x + (kx - x) * f, y + (ky - y) * f + sin(f * 3.1f) * 3, 0x99F4F1FF.toInt())
+        }
+        val col = 0xFFF472B6.toInt()
+        px(c, kx, ky - 3, col, 1f, 1f)
+        px(c, kx - 1, ky - 2, col, 3f, 1f)
+        px(c, kx - 2, ky - 1, hi(col), 5f, 1f)
+        px(c, kx - 1, ky, col, 3f, 1f)
+        px(c, kx, ky + 1, col, 1f, 1f)
+        for (k in 1..4) px(c, kx + sin(t * 0.2f + k) * 1.5f, ky + 1 + k * 2, if (k % 2 == 0) 0xFFFFD34D.toInt() else 0xFF3EA6FF.toInt())
+    }
+
     private fun hi(c: Int) = ChargeView.hi(c)
+
+    private val WOLF = arrayOf(
+        "o.......",
+        "oo......",
+        ".ooo....",
+        "..oooo..",
+        "..ooooo.",
+        "...ooooo",
+        "...ooooo",
+        "..oooooo",
+        "..oo.ooo",
+    )
 
     /** A small deer, 9 wide: walks in, stops to graze, walks off. */
     private fun deer(c: Canvas, x: Float, y: Float) {
@@ -217,4 +363,14 @@ class SceneFx {
         }
         px(c, x - 1, y, 0xFFF4F1FF.toInt()) // white tail
     }
+}
+
+/** Which surprise a day brings, and from what hour. Seeded by the date, so it's the same all day. */
+object Surprises {
+    val KINDS = listOf("balloon", "kite", "ufo", "train")
+
+    fun forDay(day: Int): String = KINDS[((day * 2654435761L) ushr 7).toInt().let { if (it < 0) -it else it } % KINDS.size]
+
+    /** By day for the day things; after dark for the UFO. */
+    fun hourFor(day: Int, kind: String): Int = if (kind == "ufo") 20 else 9 + (day * 7) % 9
 }

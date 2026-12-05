@@ -18,13 +18,15 @@ import android.widget.TextView
 class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var body: LinearLayout
+    private lateinit var scroller: ScrollView
+    private val sections = HashMap<String, View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Pixel.load(this)
         prefs = Prefs(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply {
+        val scroll = ScrollView(this).also { scroller = it }.apply {
             addView(body)
             setBackgroundColor(Pixel.BG)
             setOnApplyWindowInsetsListener { v, insets ->
@@ -64,6 +66,8 @@ class SettingsActivity : Activity() {
             body.addView(note("bitlauncher isn't your home app yet. Set it so the Home button comes here."))
             body.addView(Pixel.button(this, "SET AS HOME APP", accent) { askToBeHome() }.full())
         }
+
+        togglesSection(accent)
 
         section("GRID")
         row(GridSize.entries.map { g ->
@@ -712,7 +716,94 @@ class SettingsActivity : Activity() {
     private fun section(title: String) {
         body.addView(Pixel.label(this, title, 11f, Pixel.MUTED).apply {
             setPadding(0, Pixel.dpi(context, 24), 0, Pixel.dpi(context, 8))
+            sections[title] = this
         })
+    }
+
+    /** Scroll to a section further down (for switches that need setting up there). */
+    private fun jumpTo(title: String) {
+        val v = sections[title] ?: return
+        scroller.post { scroller.smoothScrollTo(0, v.top) }
+    }
+
+    /** One switch: what it is on the left, ON/OFF on the right. */
+    private fun toggleRow(title: String, about: String?, on: Boolean, flip: (Boolean) -> Unit) {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Pixel.dpi(context, 4), 0, Pixel.dpi(context, 4))
+        }
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(Pixel.label(this, title.uppercase(), 10f, Pixel.INK))
+        if (about != null) text.addView(TextView(this).apply {
+            this.text = about
+            setTextColor(Pixel.MUTED)
+            textSize = 12f
+            setPadding(0, Pixel.dpi(context, 2), Pixel.dpi(context, 8), 0)
+        })
+        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(choice(if (on) "ON" else "OFF", on) { flip(!on) }, LinearLayout.LayoutParams(Pixel.dpi(this, 72), -2))
+        body.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /**
+     * Every on/off switch in one place. The fun ones first; then the rest of the app's switches.
+     * Ones that need a permission or a choice made elsewhere can be turned off here, and turning
+     * them on takes you to their own section.
+     */
+    private fun togglesSection(accent: Int) {
+        section("TOGGLES")
+        body.addView(note("Every on and off switch, together. Sounds are made once and kept in the app, never fetched, and stay quiet when your phone is on silent or vibrate."))
+        body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 8), 0, Pixel.dpi(context, 4)) })
+        for (t in Toggles.FUN) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
+        if (prefs.goldTrain) toggleRow("Gold train", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldTrain = v } }
+        body.addView(Pixel.label(this, "GAME CHIMES", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
+        body.addView(note("A coin, a heart, a 1-UP and a bell. Add them to your phone's notification sounds, then pick one for any app in Android's settings: the app, Notifications, Sound."))
+        body.addView(Pixel.button(this, "ADD CHIMES TO PHONE SOUNDS", accent) {
+            Pixel.say(this, Chimes.addToPhone(this))
+        }.full())
+
+        body.addView(Pixel.label(this, "EVERYTHING ELSE", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
+        fun simple(title: String, on: Boolean, set: (Boolean) -> Unit) = toggleRow(title, null, on) { v -> changed { set(v) } }
+        fun elsewhere(title: String, on: Boolean, where: String, off: () -> Unit) =
+            toggleRow(title, if (on) null else "Turn on in $where.", on) { v -> if (v) jumpTo(where) else changed { off() } }
+        simple("App labels", prefs.labels) { prefs.labels = it }
+        simple("Home clock", prefs.homeClock) { prefs.homeClock = it }
+        simple("Animations", prefs.animations) { prefs.animations = it }
+        simple("Notification dots", prefs.dots) { prefs.dots = it }
+        simple("Numbers on dots", prefs.dotNumbers) { prefs.dotNumbers = it }
+        simple("Seasons in the scene", prefs.sceneSeasons) { prefs.sceneSeasons = it }
+        simple("Scene visitors", prefs.sceneVisitors) { prefs.sceneVisitors = it }
+        simple("Search bar on home", prefs.homeSearchBar) { prefs.homeSearchBar = it }
+        simple("Remember searches", prefs.searchHistory) { prefs.searchHistory = it }
+        simple("Keyboard opens with drawer", prefs.drawerKeyboard) { prefs.drawerKeyboard = it }
+        simple("Lock home layout", prefs.layoutLocked) { prefs.layoutLocked = it }
+        simple("Fahrenheit", prefs.fahrenheit) { prefs.fahrenheit = it }
+        simple("Automatic backup", prefs.autoBackup) { prefs.autoBackup = it }
+        elsewhere("Weather", prefs.weather, "WEATHER") { prefs.weather = false }
+        elsewhere("Pixel lock screen", prefs.lockScreen, "LOCK SCREEN") { prefs.lockScreen = false }
+        elsewhere("Scene on phone lock screen", prefs.lockWallpaper, "SCENE") { prefs.lockWallpaper = false; LockWallpaper.clear(this) }
+        elsewhere("Search contacts", prefs.searchContacts, "APP DRAWER") { prefs.searchContacts = false }
+        elsewhere("Search your files", prefs.searchFiles, "BITTER SEARCHER") { prefs.searchFiles = false }
+        elsewhere("Shift mode schedule", prefs.shiftSchedule, "SHIFT MODE") { prefs.shiftSchedule = false }
+
+        section("TROPHIES")
+        val got = prefs.trophies
+        body.addView(note("${got.size} of ${Trophies.ALL.size}. Earned on this phone, kept in your backup." + if (!Toggles.on(prefs, Toggles.TROPHIES)) " Achievements are off, so no new ones for now." else ""))
+        for (t in Trophies.ALL) {
+            val earned = t.id in got
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, Pixel.dpi(context, 4), 0, Pixel.dpi(context, 4))
+            }
+            row.addView(TrophyIcon(this, earned), LinearLayout.LayoutParams(Pixel.dpi(this, 26), Pixel.dpi(this, 22)))
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(Pixel.dpi(context, 10), 0, 0, 0)
+                addView(Pixel.label(context, if (earned) t.name else "???", 10f, if (earned) Pixel.INK else Pixel.MUTED))
+                addView(TextView(context).apply { text = t.how; setTextColor(Pixel.MUTED); textSize = 12f })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
     }
 
     private fun note(text: String): TextView = TextView(this).apply {

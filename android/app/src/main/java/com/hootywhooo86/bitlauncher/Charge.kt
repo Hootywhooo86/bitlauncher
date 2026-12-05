@@ -366,6 +366,10 @@ class ChargeView(context: Context) : View(context) {
  */
 object TrainArt {
     private val CAR_COLORS = intArrayOf(0xFF8E3A2C.toInt(), 0xFF3E5C76.toInt(), 0xFF6B6F2A.toInt(), 0xFF5C4A6E.toInt())
+    /** The cheat code's train. */
+    val GOLD = intArrayOf(0xFFE0A526.toInt(), 0xFFF2C14E.toInt())
+    /** A daily surprise: every car a different colour. */
+    val RAINBOW = intArrayOf(0xFFE5484D.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFD34D.toInt(), 0xFF5FAF4E.toInt(), 0xFF3EA6FF.toInt(), 0xFF7C5CFF.toInt())
 
     fun length(cars: Int) = cars * 13 + 20
 
@@ -380,6 +384,7 @@ object TrainArt {
         puffing: Boolean,
         shade: (Int) -> Int = { it },
         headlight: Boolean = false,
+        carColors: IntArray? = null,
     ) {
         val outline = Pixel.SHADOW
         fun wheels(wx: Float) {
@@ -388,7 +393,8 @@ object TrainArt {
         }
         for (i in 0 until cars) {
             val cx = x + i * 13
-            val body = shade(CAR_COLORS[i % CAR_COLORS.size])
+            val palette = carColors ?: CAR_COLORS
+            val body = shade(palette[i % palette.size])
             rect(cx, base - 6, 12f, 5f, outline)
             rect(cx + 0.5f, base - 5.5f, 11f, 4f, body)
             rect(cx + 0.5f, base - 5.5f, 11f, 1f, blend(body, 0xFFFFFFFF.toInt(), 0.2f))

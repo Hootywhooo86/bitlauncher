@@ -19,6 +19,7 @@ import android.os.Process
 import android.provider.MediaStore
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -66,7 +67,25 @@ class LauncherActivity : Activity() {
     private lateinit var notePanel: NotificationPanel
     private lateinit var homeSearch: HomeSearchBar
     private lateinit var popupLayer: FrameLayout
-    private val onArrival: (Note) -> Unit = { showPopup(it) }
+    private val onArrival: (Note) -> Unit = { showPopup(it); if (::pet.isInitialized) pet.hop() }
+
+    // The fun layer: pet, sounds, trophies, cheat codes, attract mode, the morning brief.
+    private lateinit var pet: PetView
+    private lateinit var ambience: Ambience
+    private lateinit var trophyLayer: FrameLayout
+    private lateinit var attractLabel: TextView
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var lastTouch = 0L
+    private var attracting = false
+    private var swallowing = false
+    private var charging = false
+    private var lowHpSaid = false
+    private var cheat = ""
+    private var lastCheatInput = 0L
+    private var padActive = false
+    private var padHeld = false
+    private var padX = 0f
+    private var padY = 0f
 
     private lateinit var widgetHost: PixelWidgetHost
     private lateinit var widgetManager: AppWidgetManager
@@ -119,6 +138,7 @@ class LauncherActivity : Activity() {
         }
         rebuild()
         apps.start()
+        Trophies.onUnlock = { t -> root.post { if (Popups.homeShowing) showTrophy(t) } }
     }
 
     override fun onStart() {
@@ -159,6 +179,13 @@ class LauncherActivity : Activity() {
         refreshWeather()
         Popups.homeShowing = true
         NotificationHub.onArrival(onArrival)
+        lastTouch = android.os.SystemClock.uptimeMillis()
+        registerReceiver(batteryWatch, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { onBattery(it) }
+        Trophies.cameHome(this)
+        Sounds.warm(this)
+        updateFun()
+        root.removeCallbacks(attractCheck)
+        root.postDelayed(attractCheck, 15_000)
     }
 
     override fun onPause() {
@@ -166,6 +193,11 @@ class LauncherActivity : Activity() {
         Popups.homeShowing = false
         NotificationHub.offArrival(onArrival)
         menu.dismiss()
+        try { unregisterReceiver(batteryWatch) } catch (e: Exception) {}
+        root.removeCallbacks(attractCheck)
+        if (attracting) stopAttract()
+        ambience.stop()
+        tts?.stop()
     }
 
     /** Folding or unfolding (or rotating) re-lays out home in place; nothing is reloaded. */
@@ -186,6 +218,8 @@ class LauncherActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         apps.stop()
+        tts?.shutdown()
+        Trophies.onUnlock = null
     }
 
     /** The Home button. Close whatever is open; if nothing was, go to the first page. */
@@ -264,6 +298,7 @@ class LauncherActivity : Activity() {
             override fun onEmptyLongPress(x: Float, y: Float) = showHomeMenu(x - workspace.scrollX, y)
             override fun onPageChanged(page: Int) {
                 dots.current = page / workspace.panes
+                Sounds.play(this@LauncherActivity, "sfx_page", volume = 0.35f)
             }
 
             override fun onTodayDrag(px: Float) = dragToday(px)
@@ -281,7 +316,14 @@ class LauncherActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         clock = PixelClockView(this, blink = false)
-        clock.onTick = { if (::dateLabel.isInitialized) updateDate() }
+        clock.onTick = {
+            if (::dateLabel.isInitialized) updateDate()
+            if (Popups.homeShowing) {
+                if (prefs.clockFont == "flap") Sounds.play(this, "sfx_flap", volume = 0.4f)
+                minuteFun()
+            }
+        }
+        clock.setOnLongClickListener { brief(); true }
         clock.setOnClickListener {
             try {
                 startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
@@ -310,6 +352,17 @@ class LauncherActivity : Activity() {
 
         dock = DockView(this)
         root.addView(dock, FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM))
+        // The pet walks along the top of the dock; the drawer, Today and folders cover it.
+        pet = PetView(this)
+        pet.onPat = {
+            Sounds.play(this, "sfx_meow", volume = 0.6f)
+            if (Trophies.count(this, "pats") >= 10) Trophies.earn(this, "pet")
+        }
+        root.addView(pet, FrameLayout.LayoutParams(-1, Pixel.dpi(this, 44), Gravity.BOTTOM))
+        ambience = Ambience(this)
+        scene.onEvent = { e -> sceneEvent(e) }
+        scene.surpriseDay = { prefs.surpriseDay }
+        scene.surpriseShown = { prefs.surpriseDay = it }
         // The Bitter Searcher bar belongs to home: Today, the drawer and folders cover it.
         homeSearch = HomeSearchBar(this)
         root.addView(homeSearch, FrameLayout.LayoutParams(-1, Pixel.dpi(this, 48), Gravity.BOTTOM))
@@ -416,6 +469,13 @@ class LauncherActivity : Activity() {
             setMargins(gap, 0, gap, insetBottom + gap + lift)
         }
         (dots.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBottom + gap + dockHeight + lift
+        (pet.layoutParams as FrameLayout.LayoutParams).apply {
+            width = minOf(screenW - gap * 2, layout.grid.dockSlots * dockSlotW)
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Sitting on the dock's top edge.
+            bottomMargin = insetBottom + gap + lift + dockHeight - Pixel.dpi(this@LauncherActivity, 4 + DockDrawable.room(prefs.dockStyle).first)
+        }
+        pet.requestLayout()
         (removeBar.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop
 
         // Clock: 55% of a page's width, so each block is a whole number of pixels.
@@ -786,6 +846,21 @@ class LauncherActivity : Activity() {
     }
 
     private fun launch(key: AppKey, from: View?) {
+        Trophies.launched(this, key.id())
+        // From the dock: it slots in like a cartridge first. About a tenth of a second.
+        if (from != null && from.parent === dock && Toggles.on(prefs, Toggles.CARTRIDGE) && Pixel.motion(this)) {
+            Sounds.play(this, "sfx_cartridge", volume = 0.6f)
+            from.animate().translationY(Pixel.dp(this, 10f)).scaleY(0.82f).setDuration(110).withEndAction {
+                launchNow(key, from)
+                from.postDelayed({ from.translationY = 0f; from.scaleY = 1f }, 300)
+            }.start()
+            return
+        }
+        Sounds.play(this, "sfx_launch", volume = 0.5f)
+        launchNow(key, from)
+    }
+
+    private fun launchNow(key: AppKey, from: View?) {
         val bounds = from?.let { v ->
             val r = (v as? AppIconView)?.iconRect() ?: Rect(0, 0, v.width, v.height)
             val loc = IntArray(2)
@@ -1069,6 +1144,9 @@ class LauncherActivity : Activity() {
         scene.timeOfDay = prefs.sceneTime
         scene.seasons = prefs.sceneSeasons
         scene.visitors = prefs.sceneVisitors
+        scene.weatherEvents = Toggles.on(prefs, Toggles.WEATHER_EVENTS)
+        scene.surprises = Toggles.on(prefs, Toggles.SURPRISE)
+        scene.goldTrain = prefs.goldTrain
         dock.look.snow = prefs.sceneSeasons && Seasons.now() == Seasons.WINTER
         LockWallpaper.sync(this)
     }
@@ -1537,6 +1615,7 @@ class LauncherActivity : Activity() {
     private fun prepareDrawer() {
         drawerAnim?.cancel()
         if (drawer.visibility == View.VISIBLE) return
+        Sounds.play(this, "sfx_drawer", volume = 0.45f)
         menu.dismiss()
         drawer.setApps(visibleApps())
         drawer.cellHeight = Pixel.dpi(this, prefs.iconDp() + 40)
@@ -1855,6 +1934,14 @@ class LauncherActivity : Activity() {
     }
 
     private fun uninstall(key: AppKey) {
+        if (Toggles.on(prefs, Toggles.BOSS)) {
+            BossFight.show(this, apps.label(key), icons.get(key), prefs.accent) { uninstallNow(key) }
+            return
+        }
+        uninstallNow(key)
+    }
+
+    private fun uninstallNow(key: AppKey) {
         try {
             startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", key.pkg, null))
                 .putExtra(Intent.EXTRA_USER, apps.userFor(key)))
@@ -2390,6 +2477,278 @@ class LauncherActivity : Activity() {
         } catch (e: Exception) {
             Pixel.say(this, "Couldn't save your home screen layout. The phone may be out of space.")
         }
+    }
+
+    // ---------------------------------------------------------------- fun
+
+    /** Re-apply the fun toggles: pet, ambience. Called on resume and each minute. */
+    private fun updateFun() {
+        val night = scene.isNightNow
+        pet.visibility = if (Toggles.on(prefs, Toggles.PET)) View.VISIBLE else View.GONE
+        pet.night = night
+        val loop = if (Toggles.on(prefs, Toggles.AMBIENCE) && Popups.homeShowing && !attracting)
+            Ambience.pick(prefs.scene, scene.sky, night, Seasons.now()) else null
+        ambience.set(loop)
+    }
+
+    private fun minuteFun() {
+        updateFun()
+        // Under a full moon the wolf on the hill howls, now and then.
+        if (scene.fx.wolf && kotlin.random.Random.nextInt(12) == 0) Sounds.play(this, "sfx_howl", Toggles.AMBIENCE, 0.4f)
+    }
+
+    private fun sceneEvent(e: String) {
+        Trophies.sceneEvent(this, e)
+        when (e) {
+            "train" -> {
+                if (::pet.isInitialized) pet.watch()
+                if (prefs.scene == "railway" && Popups.homeShowing) {
+                    if (Toggles.on(prefs, Toggles.ANNOUNCER) && Sounds.play(this, "sfx_station", Toggles.ANNOUNCER, 0.5f)) {
+                        val lines = listOf("voice_announce1", "voice_announce2", "voice_announce3").filter { Sounds.res(this, it) != 0 }
+                        if (lines.isNotEmpty()) root.postDelayed({ Sounds.play(this, lines.random(), Toggles.ANNOUNCER, 0.7f) }, 2400)
+                    } else Sounds.play(this, "sfx_horn", Toggles.AMBIENCE, 0.3f)
+                }
+            }
+            "star" -> if (::pet.isInitialized) pet.chase()
+        }
+    }
+
+    private val batteryWatch = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) = onBattery(intent)
+    }
+
+    private fun onBattery(intent: Intent) {
+        val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        charging = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val pct = if (level < 0) 100 else level * 100 / scale
+        if (pct <= 15 && !charging && !lowHpSaid) lowHpSaid = Sounds.play(this, "voice_lowhp", Toggles.VOICE, 0.8f) || true
+        if (charging || pct > 20) lowHpSaid = false
+        if (!charging && attracting) stopAttract()
+    }
+
+    // Attract mode: charging and left alone on home, the scene plays itself.
+
+    private val attractCheck = object : Runnable {
+        override fun run() {
+            if (!Popups.homeShowing) return
+            val idle = android.os.SystemClock.uptimeMillis() - lastTouch
+            if (!attracting && charging && idle > 60_000 && Toggles.on(prefs, Toggles.ATTRACT) && prefs.scene != "none" &&
+                drawer.visibility != View.VISIBLE && today.visibility != View.VISIBLE && !notePanel.isOpen && openFolder == null) startAttract()
+            root.postDelayed(this, 15_000)
+        }
+    }
+
+    private var attractStep = 0
+    private val attractCycle = object : Runnable {
+        override fun run() {
+            if (!attracting) return
+            scene.timeOfDay = listOf("dawn", "day", "dusk", "night")[attractStep % 4]
+            if (attractStep % 2 == 0) scene.startTrain()
+            scene.maybeVisit(1)
+            attractStep++
+            root.postDelayed(this, 7000)
+        }
+    }
+
+    private val attractBlink = object : Runnable {
+        override fun run() {
+            if (!attracting) return
+            attractLabel.visibility = if (attractLabel.visibility == View.VISIBLE) View.INVISIBLE else View.VISIBLE
+            root.postDelayed(this, 600)
+        }
+    }
+
+    private fun startAttract() {
+        attracting = true
+        attractStep = 0
+        for (v in listOf(workspace, dock, dots, header, homeSearch, pet)) v.animate().alpha(0.08f).setDuration(600).start()
+        if (!::attractLabel.isInitialized) {
+            attractLabel = Pixel.label(this, "PRESS ANY BUTTON", 13f, Pixel.INK).apply {
+                gravity = Gravity.CENTER
+                setShadowLayer(0.01f, Pixel.dp(context, 2f), Pixel.dp(context, 2f), Pixel.SHADOW)
+            }
+            root.addView(attractLabel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        }
+        attractLabel.visibility = View.VISIBLE
+        ambience.stop()
+        Trophies.earn(this, "coin")
+        root.post(attractCycle)
+        root.postDelayed(attractBlink, 600)
+    }
+
+    private fun stopAttract() {
+        attracting = false
+        root.removeCallbacks(attractCycle)
+        root.removeCallbacks(attractBlink)
+        if (::attractLabel.isInitialized) attractLabel.visibility = View.GONE
+        for (v in listOf(workspace, dock, dots, header, homeSearch, pet)) v.animate().alpha(1f).setDuration(250).start()
+        applyScene()
+        updateFun()
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        lastTouch = android.os.SystemClock.uptimeMillis()
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && attracting) {
+            // The touch that wakes it is only that: it doesn't also open something.
+            stopAttract()
+            swallowing = true
+        }
+        if (swallowing) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) swallowing = false
+            return true
+        }
+        if (clockPad(e)) return true
+        return super.dispatchTouchEvent(e)
+    }
+
+    // The cheat pad: swipes and taps that start on the home clock, when cheat codes are on.
+
+    private val padHold = Runnable {
+        if (padActive) {
+            padHeld = true
+            brief()
+        }
+    }
+
+    private fun clockPad(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                padActive = false
+                if (!Toggles.on(prefs, Toggles.CHEATS) || header.visibility != View.VISIBLE || header.alpha < 0.9f) return false
+                if (drawer.visibility == View.VISIBLE || today.visibility == View.VISIBLE || notePanel.isOpen || openFolder != null) return false
+                val r = Rect()
+                if (!clock.getGlobalVisibleRect(r) || !r.contains(e.rawX.toInt(), e.rawY.toInt())) return false
+                padActive = true
+                padHeld = false
+                padX = e.rawX
+                padY = e.rawY
+                root.postDelayed(padHold, 600)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!padActive) return false
+                if (kotlin.math.hypot(e.rawX - padX, e.rawY - padY) > Pixel.dp(this, 12f)) root.removeCallbacks(padHold)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!padActive) return false
+                padActive = false
+                root.removeCallbacks(padHold)
+                if (padHeld || e.actionMasked == MotionEvent.ACTION_CANCEL) return true
+                val dx = e.rawX - padX
+                val dy = e.rawY - padY
+                val far = Pixel.dp(this, 36f)
+                val input = when {
+                    kotlin.math.hypot(dx, dy) < far -> 'T'
+                    kotlin.math.abs(dy) > kotlin.math.abs(dx) -> if (dy < 0) 'U' else 'D'
+                    else -> if (dx < 0) 'L' else 'R'
+                }
+                cheatInput(input)
+                return true
+            }
+        }
+        return padActive
+    }
+
+    /** Up up down down left right left right, tap tap. Anything off the code does what it normally would. */
+    internal fun cheatInput(input: Char) {
+        val code = "UUDDLRLRTT"
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastCheatInput > 4000) cheat = ""
+        lastCheatInput = now
+        val next = cheat + input
+        if (code.startsWith(next)) {
+            cheat = next
+            if (next == code) {
+                cheat = ""
+                cheatUnlocked()
+            } else Sounds.play(this, "sfx_page", volume = 0.3f)
+            return
+        }
+        cheat = if (input == 'U') "U" else ""
+        when (input) {
+            'T' -> clock.performClick()
+            'D' -> gesture(prefs.gestureDown)
+            'L' -> workspace.snapTo((workspace.currentPage + workspace.panes).coerceAtMost(workspace.pageCount - 1))
+            'R' -> workspace.snapTo((workspace.currentPage - workspace.panes).coerceAtLeast(0))
+        }
+    }
+
+    private fun cheatUnlocked() {
+        prefs.goldTrain = !prefs.goldTrain
+        scene.goldTrain = prefs.goldTrain
+        Sounds.play(this, "sfx_cheat", volume = 0.7f)
+        Trophies.earn(this, "cheater")
+        Pixel.say(this, if (prefs.goldTrain) "Cheat on: gold train." else "Cheat off: the gold train goes back to the yard.")
+        if (prefs.goldTrain && prefs.scene == "railway") scene.startTrain()
+    }
+
+    // The morning brief: hold the clock.
+
+    private fun brief() {
+        if (!Toggles.on(prefs, Toggles.BRIEF)) return
+        val text = briefText()
+        val ready = tts
+        if (ready != null) {
+            ready.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "brief")
+            return
+        }
+        tts = android.speech.tts.TextToSpeech(this) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) tts?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "brief")
+            else Pixel.say(this, "This phone has no speaking voice installed. Add one in Settings, Accessibility, Text-to-speech.")
+        }
+    }
+
+    internal fun briefText(now: Long = System.currentTimeMillis()): String {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val hello = when (hour) {
+            in 4..11 -> "Good morning."
+            in 12..17 -> "Good afternoon."
+            else -> "Good evening."
+        }
+        val time = android.text.format.DateFormat.getTimeFormat(this).format(cal.time)
+        val date = java.text.SimpleDateFormat("EEEE, MMMM d", java.util.Locale.getDefault()).format(cal.time)
+        val parts = mutableListOf("$hello It's $time on $date.")
+        lastWeather?.let { w ->
+            fun t(c: Double) = Math.round(if (prefs.fahrenheit) c * 9 / 5 + 32 else c)
+            parts += "It's ${t(w.tempC)} degrees and ${WeatherCodes.describe(w.code).lowercase()}, with a high of ${t(w.highC)} and a low of ${t(w.lowC)}."
+        }
+        val next = CalendarSource.upcoming(this, 1).firstOrNull()
+        if (next != null) parts += "Next: ${next.title}, ${CalendarSource.whenText(this, next, now)}."
+        else if (CalendarSource.hasPermission(this)) parts += "Nothing on your calendar."
+        return parts.joinToString(" ")
+    }
+
+    // Trophy banner.
+
+    private fun showTrophy(t: Trophies.Trophy) {
+        if (!::trophyLayer.isInitialized) {
+            trophyLayer = FrameLayout(this)
+            root.addView(trophyLayer, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        }
+        Sounds.play(this, "sfx_trophy", volume = 0.6f)
+        trophyLayer.removeAllViews()
+        val banner = android.widget.LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val p = Pixel.dpi(context, 12)
+            setPadding(p, p, p, p)
+            background = PanelDrawable(context, Pixel.PANEL, prefs.accent)
+            addView(TrophyIcon(context, true), android.widget.LinearLayout.LayoutParams(Pixel.dpi(context, 30), Pixel.dpi(context, 30)))
+            addView(android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(Pixel.dpi(context, 12), 0, 0, 0)
+                addView(Pixel.label(context, "TROPHY UNLOCKED", 8f, prefs.accent))
+                addView(Pixel.label(context, t.name, 12f, Pixel.INK))
+                addView(Pixel.label(context, t.how, 8f, Pixel.MUTED))
+            })
+        }
+        trophyLayer.addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL).apply { topMargin = insetTop + Pixel.dpi(this@LauncherActivity, 8) })
+        banner.translationY = -Pixel.dp(this, 120f)
+        banner.animate().translationY(0f).setDuration(260).withEndAction {
+            banner.animate().translationY(-Pixel.dp(this, 160f)).setStartDelay(3200).setDuration(260).withEndAction { trophyLayer.removeView(banner) }.start()
+        }.start()
     }
 
     companion object {
