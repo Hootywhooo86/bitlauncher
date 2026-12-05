@@ -348,6 +348,14 @@ class Prefs(context: Context) {
     fun setStat(name: String, v: Int) = sp.edit().putInt("stat_$name", v).apply()
 
     /** The gold train from the cheat code. */
+    /** Which pet (Pets.ALL key) and which coat. */
+    var petKind: String
+        get() = sp.getString("petKind", "cat") ?: "cat"
+        set(v) = sp.edit().putString("petKind", v).apply()
+    var petCoat: String
+        get() = sp.getString("petCoat", "") ?: ""
+        set(v) = sp.edit().putString("petCoat", v).apply()
+
     var goldTrain: Boolean
         get() = sp.getBoolean("goldTrain", false)
         set(v) = sp.edit().putBoolean("goldTrain", v).apply()
@@ -362,6 +370,8 @@ class Prefs(context: Context) {
         put("trophies", JSONArray(trophies.toList()))
         put("stats", JSONObject().apply { for (k in sp.all.keys) if (k.startsWith("stat_")) put(k.removePrefix("stat_"), sp.getInt(k, 0)) })
         put("goldTrain", goldTrain)
+        put("petKind", petKind)
+        put("petCoat", petCoat)
     }
 
     private fun restoreFun(o: JSONObject) {
@@ -369,6 +379,8 @@ class Prefs(context: Context) {
         o.optJSONArray("trophies")?.let { a -> trophies = (0 until a.length()).map { a.getString(it) }.toSet() }
         o.optJSONObject("stats")?.let { st -> for (k in st.keys()) setStat(k, st.getInt(k)) }
         goldTrain = o.optBoolean("goldTrain", goldTrain)
+        petKind = o.optString("petKind", petKind)
+        petCoat = o.optString("petCoat", petCoat)
     }
 
     fun toJson(): JSONObject = JSONObject()

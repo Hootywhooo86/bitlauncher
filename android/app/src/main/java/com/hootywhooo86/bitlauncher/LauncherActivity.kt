@@ -67,7 +67,7 @@ class LauncherActivity : Activity() {
     private lateinit var notePanel: NotificationPanel
     private lateinit var homeSearch: HomeSearchBar
     private lateinit var popupLayer: FrameLayout
-    private val onArrival: (Note) -> Unit = { showPopup(it); if (::pet.isInitialized) pet.hop() }
+    private val onArrival: (Note) -> Unit = { showPopup(it); if (::pet.isInitialized) petSees(it) }
 
     // The fun layer: pet, sounds, trophies, cheat codes, attract mode, the morning brief.
     private lateinit var pet: PetView
@@ -355,10 +355,13 @@ class LauncherActivity : Activity() {
         // The pet walks along the top of the dock; the drawer, Today and folders cover it.
         pet = PetView(this)
         pet.onPat = {
-            Sounds.play(this, "sfx_meow", volume = 0.6f)
+            Sounds.play(this, pet.kind.sound, volume = 0.6f)
             if (Trophies.count(this, "pats") >= 10) Trophies.earn(this, "pet")
         }
-        root.addView(pet, FrameLayout.LayoutParams(-1, Pixel.dpi(this, 44), Gravity.BOTTOM))
+        pet.apps = { dockApps().map { v -> dock.x + v.x + v.width / 2f - pet.x } }
+        pet.onPlay = { i -> dockApps().getOrNull(i)?.let { petPlays(it) } }
+        // Tall enough over the dock for it to jump from app to app.
+        root.addView(pet, FrameLayout.LayoutParams(-1, Pixel.dpi(this, PET_STRIP_DP), Gravity.BOTTOM))
         ambience = Ambience(this)
         scene.onEvent = { e -> sceneEvent(e) }
         scene.surpriseDay = { prefs.surpriseDay }
@@ -2485,10 +2488,54 @@ class LauncherActivity : Activity() {
     private fun updateFun() {
         val night = scene.isNightNow
         pet.visibility = if (Toggles.on(prefs, Toggles.PET)) View.VISIBLE else View.GONE
+        pet.kind = Pets.kind(prefs.petKind)
+        pet.coat = Pets.coat(pet.kind, prefs.petCoat)
+        pet.hopsApps = Toggles.on(prefs, Toggles.PET_HOPS)
         pet.night = night
         val loop = if (Toggles.on(prefs, Toggles.AMBIENCE) && Popups.homeShowing && !attracting)
             Ambience.pick(prefs.scene, scene.sky, night, Seasons.now()) else null
         ambience.set(loop)
+    }
+
+    /** The dock's icons, left to right. */
+    private fun dockApps(): List<AppIconView> =
+        (0 until dock.childCount).map { dock.getChildAt(it) }.filterIsInstance<AppIconView>()
+            .sortedBy { (it.layoutParams as CellParams).x }
+
+    /** The pet has landed on [icon]: the icon plays along. */
+    private fun petPlays(icon: View) {
+        if (!Pixel.motion(this)) return
+        icon.animate().cancel()
+        icon.pivotX = icon.width / 2f
+        icon.pivotY = icon.height.toFloat()
+        if (pet.kind.flies) {
+            // A puff of fire: it shakes and glows for a moment.
+            icon.animate().rotation(-8f).setDuration(60).withEndAction {
+                icon.animate().rotation(8f).setDuration(80).withEndAction {
+                    icon.animate().rotation(-4f).setDuration(70).withEndAction {
+                        icon.animate().rotation(0f).setDuration(70).start()
+                    }.start()
+                }.start()
+            }.start()
+            if (kotlin.random.Random.nextInt(3) == 0) Sounds.play(this, pet.kind.sound, volume = 0.35f)
+        } else {
+            // Landed on: a squash, then a little bounce back.
+            icon.animate().scaleY(0.84f).scaleX(1.08f).setDuration(70).withEndAction {
+                icon.animate().scaleY(1f).scaleX(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
+            }.start()
+        }
+    }
+
+    /** A notification came in: if its app is on the dock, the pet goes to see. */
+    private fun petSees(note: Note) {
+        val i = if (Toggles.on(prefs, Toggles.PET_VISITS)) dockApps().indexOfFirst { v ->
+            when (val t = v.tagItem) {
+                is AppKey -> t.pkg == note.pkg
+                is FolderItem -> t.apps.any { it.pkg == note.pkg }
+                else -> false
+            }
+        } else -1
+        if (i >= 0) pet.visit(i) else pet.hop()
     }
 
     private fun minuteFun() {
@@ -2752,6 +2799,7 @@ class LauncherActivity : Activity() {
     }
 
     companion object {
+        const val PET_STRIP_DP = 84
         private const val REQ_BIND = 11
         private const val REQ_CONFIG = 12
         private const val REQ_ICON = 13

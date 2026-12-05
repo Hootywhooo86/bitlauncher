@@ -68,6 +68,7 @@ class SettingsActivity : Activity() {
         }
 
         togglesSection(accent)
+        petSection()
 
         section("GRID")
         row(GridSize.entries.map { g ->
@@ -804,6 +805,35 @@ class SettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             body.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
+    }
+
+    /** Which pet, and its coat, each shown as it'll look on the dock. */
+    private fun petSection() {
+        section("PET")
+        val kind = Pets.kind(prefs.petKind)
+        val coat = Pets.coat(kind, prefs.petCoat)
+        body.addView(note(if (Toggles.on(prefs, Toggles.PET)) "Lives on your dock, jumps from app to app and plays with them. Switch it, or what it does, in TOGGLES."
+            else "The pet is off. Turn it on in TOGGLES."))
+        fun card(label: String, selected: Boolean, preview: View, onClick: () -> Unit): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val pad = Pixel.dpi(context, 6)
+            setPadding(pad, pad, pad, pad)
+            background = PanelDrawable(context, if (selected) withAlpha(prefs.accent, 60) else Pixel.PANEL, if (selected) prefs.accent else Pixel.MUTED)
+            addView(preview, LinearLayout.LayoutParams(-1, Pixel.dpi(context, 52)))
+            addView(Pixel.label(context, label.uppercase(), 9f, if (selected) prefs.accent else Pixel.INK).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        row(Pets.ALL.map { k ->
+            card(k.name, k === kind, PetPreview(this, k, Pets.coat(k, if (k === kind) coat.key else ""))) {
+                changed { prefs.petKind = k.key; prefs.petCoat = "" }
+            }
+        })
+        body.addView(Pixel.label(this, "COAT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
+        row(kind.coats.map { c ->
+            card(c.name, c === coat, PetPreview(this, kind, c)) { changed { prefs.petCoat = c.key } }
+        })
     }
 
     private fun note(text: String): TextView = TextView(this).apply {

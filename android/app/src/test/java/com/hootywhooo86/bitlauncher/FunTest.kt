@@ -44,7 +44,7 @@ class FunTest {
     fun soundsAreOffAndTheRestOnUntilYouSayOtherwise() {
         val prefs = Prefs(ctx)
         for (t in Toggles.FUN) assertEquals(t.title, !t.sound, Toggles.on(prefs, t.key))
-        assertEquals(13, Toggles.FUN.size)
+        assertEquals(15, Toggles.FUN.size)
         assertEquals("keys are unique", Toggles.FUN.size, Toggles.FUN.map { it.key }.toSet().size)
     }
 
@@ -74,7 +74,7 @@ class FunTest {
     fun everySoundTheCodeAsksForIsBundled() {
         val names = listOf(
             "sfx_drawer", "sfx_launch", "sfx_page", "sfx_flap", "sfx_unlock", "sfx_trophy", "sfx_cheat", "sfx_cartridge",
-            "sfx_hit", "sfx_defeat", "sfx_meow", "sfx_station", "sfx_horn", "sfx_howl",
+            "sfx_hit", "sfx_defeat", "sfx_meow", "sfx_woof", "sfx_roar", "sfx_squeak", "sfx_station", "sfx_horn", "sfx_howl",
             "chime_coin", "chime_heart", "chime_oneup", "chime_bell",
             "amb_crickets", "amb_rain", "amb_wind",
             "voice_ready", "voice_lowhp", "voice_charged", "voice_announce1", "voice_announce2", "voice_announce3",
@@ -224,43 +224,108 @@ class FunTest {
         val all = texts(activity.window.decorView)
         assertTrue(all.any { it.equals("TOGGLES", ignoreCase = true) })
         for (t in Toggles.FUN) assertTrue(t.title, all.any { it.equals(t.title, ignoreCase = true) })
+        for (k in Pets.ALL) assertTrue(k.name, all.any { it.equals(k.name, ignoreCase = true) })
         assertTrue(all.any { it.contains("ADD CHIMES", ignoreCase = true) })
     }
 
     @Test
     fun petSheet() {
-        // Every pose, both ways, at phone size, plus the trophy cup earned and not.
-        val pet = PetView(ctx)
-        val sprites = listOf(PetView.SIT, PetView.WALK_A, PetView.WALK_B, PetView.SLEEP)
-        val u = 12
-        val b = Bitmap.createBitmap(sprites.size * 20 * u + 2 * 60 + 40, 16 * u, Bitmap.Config.ARGB_8888)
+        // Every pet in every coat, sitting, playing, moving and asleep, at about phone size.
+        val u = 8f
+        val poses = { k: Pets.Kind -> listOf(k.sit, k.act, k.moveA, k.moveB, k.sleep) }
+        val cellW = 27 * u
+        val rows = Pets.ALL.flatMap { k -> k.coats.map { k to it } }
+        val b = Bitmap.createBitmap((cellW * 5).toInt(), (rows.size * 17 * u).toInt(), Bitmap.Config.ARGB_8888)
         b.eraseColor(Pixel.BG)
         val c = Canvas(b)
         val p = android.graphics.Paint()
-        sprites.forEachIndexed { i, map ->
-            val top = (16 - map.size) * u
-            for (r in map.indices) for (col in map[r].indices) {
-                val color = PetView.ink(map[r][col])
-                if (color == 0) continue
-                p.color = color
-                val x = i * 20 * u + col * u
-                c.drawRect(x.toFloat(), (top + r * u).toFloat(), (x + u).toFloat(), (top + (r + 1) * u).toFloat(), p)
-            }
+        rows.forEachIndexed { r, (k, coat) ->
+            poses(k).forEachIndexed { i, map -> Pets.draw(c, p, map, coat, i * cellW + u, (r + 1) * 17 * u - u, u) }
         }
+        shoot(b, "pets.png")
+        for (k in Pets.ALL) {
+            assertEquals(k.name, 3, k.coats.size)
+            for (map in poses(k)) for (line in map) for (ch in line) assertTrue("${k.key} '$ch'", ch == '.' || k.coats.all { it.ink(ch) != 0 })
+        }
+    }
+
+    @Test
+    fun trophyCups() {
+        val b = Bitmap.createBitmap(140, 60, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
         listOf(true, false).forEachIndexed { i, earned ->
             val t = TrophyIcon(ctx, earned)
             t.layout(0, 0, 60, 60)
-            c.save()
-            c.translate((sprites.size * 20 * u + i * 70).toFloat(), 40f)
-            t.draw(c)
-            c.restore()
+            c.save(); c.translate(i * 70f, 0f); t.draw(c); c.restore()
         }
-        shoot(b, "pet.png")
-        // And the live view draws without a size problem.
-        pet.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(80, View.MeasureSpec.EXACTLY))
-        pet.layout(0, 0, 600, 80)
-        assertTrue(pet.catX in 0f..600f)
-        pet.draw(Canvas(Bitmap.createBitmap(600, 80, Bitmap.Config.ARGB_8888)))
+        shoot(b, "cups.png")
+    }
+
+    private fun petOnDock(kind: String): Pair<PetView, MutableList<Int>> {
+        val pet = PetView(ctx)
+        pet.kind = Pets.kind(kind)
+        val played = mutableListOf<Int>()
+        pet.apps = { listOf(60f, 180f, 300f, 420f, 540f) }
+        pet.onPlay = { played += it }
+        pet.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(220, View.MeasureSpec.EXACTLY))
+        pet.layout(0, 0, 600, 220)
+        return pet to played
+    }
+
+    @Test
+    fun everyPetJumpsToAnAppAndPlaysWithIt() {
+        for (k in Pets.ALL) {
+            val (pet, played) = petOnDock(k.key)
+            pet.goTo(1)
+            assertEquals(PetView.Mood.JUMP, pet.mood)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertEquals(k.key, listOf(1), played)
+            assertEquals(1, pet.onApp)
+            // It stands over the app's middle.
+            val w = k.sit.maxOf { it.length } * Pixel.dp(ctx, 1.6f)
+            assertEquals(k.key, 180f, pet.petX + w / 2, 1f)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertEquals("done playing", PetView.Mood.SIT, pet.mood)
+            // A notification for the last app: off it goes.
+            pet.visit(4)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertEquals(listOf(1, 4), played)
+        }
+    }
+
+    @Test
+    fun midJumpPictures() {
+        // Each pet half-way through a jump between two apps, then the dragon's puff of fire.
+        val sheet = Bitmap.createBitmap(600, 220 * (Pets.ALL.size + 1), Bitmap.Config.ARGB_8888)
+        sheet.eraseColor(Pixel.BG)
+        val c = Canvas(sheet)
+        Pets.ALL.forEachIndexed { i, k ->
+            val (pet, _) = petOnDock(k.key)
+            pet.goTo(0)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+            pet.goTo(4)
+            repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PetView.TICK)); if (pet.petX > 250f) return@repeat }
+            c.save(); c.translate(0f, i * 220f); pet.draw(c); c.restore()
+        }
+        val (dragon, _) = petOnDock("dragon")
+        dragon.goTo(2)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PetView.TICK * 60))
+        c.save(); c.translate(0f, Pets.ALL.size * 220f); dragon.draw(c); c.restore()
+        shoot(sheet, "pet-jumps.png")
+    }
+
+    @Test
+    fun theDockedPetCanBeTurnedOffFromAppsAndKeepsItsPick() {
+        val prefs = Prefs(ctx)
+        prefs.petKind = "dragon"
+        prefs.petCoat = "red"
+        val json = prefs.toJson()
+        prefs.petKind = "cat"; prefs.petCoat = ""
+        prefs.restore(json)
+        assertEquals("dragon", prefs.petKind)
+        assertEquals("red", Pets.coat(Pets.kind(prefs.petKind), prefs.petCoat).key)
+        assertEquals("unknown falls back to the cat", "cat", Pets.kind("unicorn").key)
+        prefs.petKind = "cat"; prefs.petCoat = ""
     }
 
     @Test

@@ -21,6 +21,8 @@ object Toggles {
     const val AMBIENCE = "ambience"
     const val BRIEF = "brief"
     const val PET = "pet"
+    const val PET_HOPS = "petHops"
+    const val PET_VISITS = "petVisits"
     const val TROPHIES = "trophies"
     const val CHEATS = "cheats"
     const val CARTRIDGE = "cartridgeLaunch"
@@ -35,7 +37,9 @@ object Toggles {
         Toggle(ANNOUNCER, "Station announcer", "On the Railway scene, a station chime and announcement when a train comes through.", false, sound = true),
         Toggle(AMBIENCE, "Scene sounds", "Quiet loops behind home: crickets on summer nights, rain in the rain, wind in the Rockies, a distant horn, a wolf at full moon.", false, sound = true),
         Toggle(BRIEF, "Morning brief", "Hold the home clock to hear the time, the weather and what's next, in your phone's own voice.", true),
-        Toggle(PET, "Pixel pet", "A cat that lives on your dock. It naps at night, chases shooting stars, watches trains and hops when something arrives. Tap it.", true),
+        Toggle(PET, "Pixel pet", "A cat, dog, dragon or bunny that lives on your dock. It naps at night, chases shooting stars and watches trains. Tap it. Pick one under PET.", true),
+        Toggle(PET_HOPS, "Pet plays with apps", "The pet jumps from app to app along the dock and plays with each one: a paw, a sniff, a nibble, a puff of fire.", true),
+        Toggle(PET_VISITS, "Pet checks notifications", "When an app on the dock gets a notification, the pet goes over to it.", true),
         Toggle(TROPHIES, "Achievements", "Pixel trophies for little things: seeing the deer, staying up late, spotting 100 trains. All on this phone, nothing to grind.", true),
         Toggle(CHEATS, "Cheat codes", "Swipe on the home clock: up, up, down, down, left, right, left, right, then tap twice.", true),
         Toggle(CARTRIDGE, "Cartridge launch", "Apps from the dock slot in like a game cartridge before they open. Quicker than a blink.", true),
