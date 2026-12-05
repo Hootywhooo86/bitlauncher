@@ -2495,6 +2495,7 @@ class LauncherActivity : Activity() {
         val loop = if (Toggles.on(prefs, Toggles.AMBIENCE) && Popups.homeShowing && !attracting)
             Ambience.pick(prefs.scene, scene.sky, night, Seasons.now()) else null
         ambience.set(loop)
+        if (!Toggles.on(prefs, Toggles.SOUND)) tts?.stop()
     }
 
     /** The dock's icons, left to right. */
@@ -2735,6 +2736,7 @@ class LauncherActivity : Activity() {
 
     private fun brief() {
         if (!Toggles.on(prefs, Toggles.BRIEF)) return
+        Sounds.whyQuiet(this)?.let { Pixel.say(this, "No brief: $it"); return }
         val text = briefText()
         val ready = tts
         if (ready != null) {

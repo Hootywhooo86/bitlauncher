@@ -754,8 +754,25 @@ class SettingsActivity : Activity() {
     private fun togglesSection(accent: Int) {
         section("TOGGLES")
         body.addView(note("Every on and off switch, together. Sounds are made once and kept in the app, never fetched, and stay quiet when your phone is on silent or vibrate."))
-        body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 8), 0, Pixel.dpi(context, 4)) })
-        for (t in Toggles.FUN) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
+        body.addView(Pixel.label(this, "SOUND", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 8), 0, Pixel.dpi(context, 4)) })
+        for (t in Toggles.SOUND_MASTER) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v ->
+            changed { prefs.setToggle(t.key, v) }
+            if (!Sounds.audible(this)) Sounds.stopAll()
+            SoundTile.refresh(this)
+        }
+        val master = Toggles.on(prefs, Toggles.SOUND)
+        for (t in Toggles.FUN.filter { it.sound }) toggleRow(t.title, t.about + if (!master) " (All sounds is off.)" else "", Toggles.on(prefs, t.key)) { v ->
+            changed { prefs.setToggle(t.key, v) }
+        }
+        body.addView(note(Sounds.whyQuiet(this)?.let { "Right now you won't hear anything: $it" } ?: "Sound is on. Each switch above decides its own sounds."))
+        body.addView(Pixel.button(this, "TEST SOUND", accent) {
+            val why = Sounds.whyQuiet(this, Toggles.UI_SOUNDS)
+            if (why == null && Sounds.play(this, "sfx_trophy", Toggles.UI_SOUNDS, 0.7f)) Pixel.say(this, "Playing. If you heard nothing, turn up your phone's notification volume.")
+            else Pixel.say(this, why ?: "That sound couldn't play.")
+        }.full())
+
+        body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
+        for (t in Toggles.FUN.filter { !it.sound }) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
         if (prefs.goldTrain) toggleRow("Gold train", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldTrain = v } }
         body.addView(Pixel.label(this, "GAME CHIMES", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         body.addView(note("A coin, a heart, a 1-UP and a bell. Add them to your phone's notification sounds, then pick one for any app in Android's settings: the app, Notifications, Sound."))

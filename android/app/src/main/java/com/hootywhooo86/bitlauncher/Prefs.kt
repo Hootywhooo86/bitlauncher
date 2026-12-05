@@ -366,7 +366,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("surpriseDay", v).apply()
 
     private fun funJson() = JSONObject().apply {
-        put("toggles", JSONObject().apply { for (t in Toggles.FUN) put(t.key, toggle(t.key, t.default)) })
+        put("toggles", JSONObject().apply { for (t in Toggles.ALL) put(t.key, toggle(t.key, t.default)) })
         put("trophies", JSONArray(trophies.toList()))
         put("stats", JSONObject().apply { for (k in sp.all.keys) if (k.startsWith("stat_")) put(k.removePrefix("stat_"), sp.getInt(k, 0)) })
         put("goldTrain", goldTrain)

@@ -15,6 +15,10 @@ import java.util.Calendar
 object Toggles {
     data class Toggle(val key: String, val title: String, val about: String, val default: Boolean, val sound: Boolean = false)
 
+    /** The master switch: off, and nothing in bitlauncher makes a sound. */
+    const val SOUND = "sound"
+    /** Keep quiet while the phone is on silent or vibrate. */
+    const val QUIET_ON_SILENT = "quietOnSilent"
     const val UI_SOUNDS = "uiSounds"
     const val VOICE = "voice"
     const val ANNOUNCER = "announcer"
@@ -30,6 +34,12 @@ object Toggles {
     const val BOSS = "boss"
     const val WEATHER_EVENTS = "weatherEvents"
     const val SURPRISE = "surprise"
+
+    /** The two that sit above the sound switches and govern all of them. */
+    val SOUND_MASTER = listOf(
+        Toggle(SOUND, "All sounds", "The master switch. Off, and bitlauncher makes no sound at all, whatever the switches below say. Also a Quick Settings tile.", true),
+        Toggle(QUIET_ON_SILENT, "Quiet on silent or vibrate", "Follow your phone's ringer: no sounds while it's on silent or vibrate. Turn off to hear them anyway.", true),
+    )
 
     val FUN = listOf(
         Toggle(UI_SOUNDS, "Interface sounds", "Soft 8-bit blips for the drawer, launching, pages, the split-flap clock and unlocking.", false, sound = true),
@@ -49,7 +59,9 @@ object Toggles {
         Toggle(SURPRISE, "Daily surprise", "One small thing each day in the scene: a balloon, a UFO, a kite, a rainbow train.", true),
     )
 
-    fun on(prefs: Prefs, key: String): Boolean = prefs.toggle(key, FUN.firstOrNull { it.key == key }?.default ?: false)
+    val ALL get() = SOUND_MASTER + FUN
+
+    fun on(prefs: Prefs, key: String): Boolean = prefs.toggle(key, ALL.firstOrNull { it.key == key }?.default ?: false)
     fun on(context: Context, key: String): Boolean = on(Prefs(context), key)
 }
 
@@ -62,11 +74,44 @@ object Sounds {
     private val ids = HashMap<String, Int>()
     private val loaded = HashSet<Int>()
     private val pending = HashMap<Int, Float>()
+    /** The last few streams started, so switching sound off can cut them. */
+    private val streams = ArrayDeque<Int>()
 
-    /** Is the phone allowed to make a noise right now? */
-    fun audible(context: Context): Boolean {
+    private fun started(sid: Int) {
+        if (sid == 0) return
+        streams.addLast(sid)
+        while (streams.size > 8) streams.removeFirst()
+    }
+
+    /** Is the phone's ringer on (not silent or vibrate)? */
+    fun ringerOn(context: Context): Boolean {
         val am = context.getSystemService(AudioManager::class.java) ?: return false
         return am.ringerMode == AudioManager.RINGER_MODE_NORMAL
+    }
+
+    /** May bitlauncher make a noise right now: the master switch, and the ringer if that's followed. */
+    fun audible(context: Context): Boolean {
+        val prefs = Prefs(context)
+        if (!Toggles.on(prefs, Toggles.SOUND)) return false
+        return ringerOn(context) || !Toggles.on(prefs, Toggles.QUIET_ON_SILENT)
+    }
+
+    /** Why a sound wouldn't play right now, in one sentence; null if it would. */
+    fun whyQuiet(context: Context, toggle: String? = null): String? {
+        val prefs = Prefs(context)
+        return when {
+            !Toggles.on(prefs, Toggles.SOUND) -> "All sounds is off."
+            !ringerOn(context) && Toggles.on(prefs, Toggles.QUIET_ON_SILENT) -> "Your phone is on silent or vibrate. Turn off \"Quiet on silent or vibrate\" to hear them anyway."
+            toggle != null && !Toggles.on(prefs, toggle) -> "That sound's switch is off."
+            else -> null
+        }
+    }
+
+    /** Stop whatever is playing now, for when sound is switched off. */
+    fun stopAll() {
+        try { for (sid in streams) pool?.stop(sid) } catch (e: Exception) {}
+        streams.clear()
+        pending.clear()
     }
 
     private fun pool(): SoundPool = pool ?: SoundPool.Builder()
@@ -79,7 +124,7 @@ object Sounds {
             p.setOnLoadCompleteListener { sp, id, status ->
                 if (status == 0) {
                     loaded.add(id)
-                    pending.remove(id)?.let { v -> sp.play(id, v, v, 1, 0, 1f) }
+                    pending.remove(id)?.let { v -> started(sp.play(id, v, v, 1, 0, 1f)) }
                 }
             }
             pool = p
@@ -96,7 +141,7 @@ object Sounds {
         return try {
             val p = pool()
             val id = ids.getOrPut(name) { p.load(context.applicationContext, res, 1) }
-            if (id in loaded) p.play(id, volume, volume, 1, 0, 1f) else pending[id] = volume
+            if (id in loaded) started(p.play(id, volume, volume, 1, 0, 1f)) else pending[id] = volume
             true
         } catch (e: Exception) {
             false

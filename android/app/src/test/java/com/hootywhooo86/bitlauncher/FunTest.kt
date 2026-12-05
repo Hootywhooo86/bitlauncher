@@ -89,6 +89,83 @@ class FunTest {
     }
 
     @Test
+    fun theMasterSwitchSilencesEverything() {
+        val prefs = Prefs(ctx)
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        am.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+        prefs.setToggle(Toggles.UI_SOUNDS, true)
+        prefs.setToggle(Toggles.VOICE, true)
+        try {
+            assertTrue("on by default", Toggles.on(prefs, Toggles.SOUND))
+            assertTrue(Sounds.play(ctx, "sfx_launch"))
+            assertEquals(null, Sounds.whyQuiet(ctx, Toggles.UI_SOUNDS))
+
+            prefs.setToggle(Toggles.SOUND, false)
+            assertFalse(Sounds.audible(ctx))
+            assertFalse(Sounds.play(ctx, "sfx_launch"))
+            assertFalse(Sounds.play(ctx, "voice_ready", Toggles.VOICE))
+            assertEquals("All sounds is off.", Sounds.whyQuiet(ctx, Toggles.UI_SOUNDS))
+            // Ambience stays off too.
+            val amb = Ambience(ctx)
+            amb.set("amb_rain")
+            assertEquals(null, amb.current)
+            prefs.setToggle(Toggles.SOUND, true)
+
+            // One switch off: only its sounds stop.
+            prefs.setToggle(Toggles.UI_SOUNDS, false)
+            assertFalse(Sounds.play(ctx, "sfx_launch"))
+            assertTrue(Sounds.play(ctx, "voice_ready", Toggles.VOICE))
+            assertEquals("That sound's switch is off.", Sounds.whyQuiet(ctx, Toggles.UI_SOUNDS))
+        } finally {
+            prefs.setToggle(Toggles.SOUND, true)
+            prefs.setToggle(Toggles.UI_SOUNDS, false)
+            prefs.setToggle(Toggles.VOICE, false)
+        }
+    }
+
+    @Test
+    fun onVibrateItsYourChoice() {
+        val prefs = Prefs(ctx)
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        prefs.setToggle(Toggles.UI_SOUNDS, true)
+        try {
+            am.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+            assertFalse("quiet on vibrate by default", Sounds.play(ctx, "sfx_launch"))
+            assertTrue(Sounds.whyQuiet(ctx)!!.contains("vibrate"))
+            prefs.setToggle(Toggles.QUIET_ON_SILENT, false)
+            assertTrue("heard anyway", Sounds.play(ctx, "sfx_launch"))
+        } finally {
+            am.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+            prefs.setToggle(Toggles.QUIET_ON_SILENT, true)
+            prefs.setToggle(Toggles.UI_SOUNDS, false)
+        }
+    }
+
+    @Test
+    fun theQuickSettingsTileFlipsAllSounds() {
+        val tile = Robolectric.buildService(SoundTile::class.java).create().get()
+        tile.onClick()
+        assertFalse(Toggles.on(Prefs(ctx), Toggles.SOUND))
+        tile.onClick()
+        assertTrue(Toggles.on(Prefs(ctx), Toggles.SOUND))
+    }
+
+    @Test
+    fun theSoundSwitchesAreBackedUp() {
+        val prefs = Prefs(ctx)
+        prefs.setToggle(Toggles.SOUND, false)
+        prefs.setToggle(Toggles.QUIET_ON_SILENT, false)
+        val json = prefs.toJson()
+        prefs.setToggle(Toggles.SOUND, true)
+        prefs.setToggle(Toggles.QUIET_ON_SILENT, true)
+        prefs.restore(json)
+        assertFalse(Toggles.on(prefs, Toggles.SOUND))
+        assertFalse(Toggles.on(prefs, Toggles.QUIET_ON_SILENT))
+        prefs.setToggle(Toggles.SOUND, true)
+        prefs.setToggle(Toggles.QUIET_ON_SILENT, true)
+    }
+
+    @Test
     fun theMoonIsFullWhenItReallyIs() {
         fun utc(y: Int, m: Int, d: Int, h: Int) = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(y, m - 1, d, h, 0) }.timeInMillis
         assertTrue(Moon.isFull(utc(2026, 1, 3, 10)))  // full moon 3 Jan 2026
@@ -225,6 +302,8 @@ class FunTest {
         assertTrue(all.any { it.equals("TOGGLES", ignoreCase = true) })
         for (t in Toggles.FUN) assertTrue(t.title, all.any { it.equals(t.title, ignoreCase = true) })
         for (k in Pets.ALL) assertTrue(k.name, all.any { it.equals(k.name, ignoreCase = true) })
+        for (t in Toggles.SOUND_MASTER) assertTrue(t.title, all.any { it.equals(t.title, ignoreCase = true) })
+        assertTrue(all.any { it.equals("TEST SOUND", ignoreCase = true) })
         assertTrue(all.any { it.contains("ADD CHIMES", ignoreCase = true) })
     }
 
