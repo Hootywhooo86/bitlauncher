@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         // CI passes -PversionName/-PversionCode; this line is the source of truth for releases.
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 100
-        versionName = (project.findProperty("versionName") as String?) ?: "0.26.1"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.27.0"
     }
 
     signingConfigs {

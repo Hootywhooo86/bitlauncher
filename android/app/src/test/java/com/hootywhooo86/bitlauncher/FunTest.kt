@@ -359,18 +359,16 @@ class FunTest {
             assertEquals(PetView.Mood.JUMP, pet.mood)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
             assertEquals(k.key, listOf(1), played)
-            assertEquals(1, pet.onApp)
             // It stands over the app's middle.
             val w = k.sit.maxOf { it.length } * Pixel.dp(ctx, 1.6f)
+            assertEquals(1, pet.onApp)
             assertEquals(k.key, 180f, pet.petX + w / 2, 1f)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
             assertEquals("done playing", PetView.Mood.SIT, pet.mood)
             // A notification for the last app: off it goes.
-            // (Resting a few seconds, it may already have wandered to a neighbour on its own.)
             pet.visit(4)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
-            assertEquals(k.key, 1, played.first())
-            assertEquals(k.key, 4, played.last())
+            assertEquals(k.key, listOf(1, 4), played)
         }
     }
 
@@ -417,7 +415,7 @@ class FunTest {
     @Test
     fun ringtonesAlarmsAndChimesShipAndCanBeAdded() {
         for (t in Chimes.ALL) assertNotEquals("${t.res} is in the app", 0, Sounds.res(ctx, t.res))
-        assertEquals(9, Chimes.ALL.count { it.kind == Chimes.Kind.RINGTONE })
+        assertEquals(19, Chimes.ALL.count { it.kind == Chimes.Kind.RINGTONE })
         assertEquals(3, Chimes.ALL.count { it.kind == Chimes.Kind.ALARM })
         assertEquals(4, Chimes.ALL.count { it.kind == Chimes.Kind.NOTIFICATION })
         assertEquals("Ringtones/bitlauncher", Chimes.Kind.RINGTONE.folder)

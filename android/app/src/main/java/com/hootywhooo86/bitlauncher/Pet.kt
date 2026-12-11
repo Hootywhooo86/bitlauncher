@@ -483,7 +483,8 @@ class PetView(context: Context) : View(context) {
         if (heartT < 0 && flames.isEmpty()) stopTicking()
         invalidate()
         main.removeCallbacks(idle)
-        main.postDelayed(idle, if (m == Mood.SLEEP) 60_000L else 5000L + Random.nextLong(9_000L))
+        // Off screen, it has nowhere to wander; onAttachedToWindow picks the plans back up.
+        if (isAttachedToWindow) main.postDelayed(idle, if (m == Mood.SLEEP) 60_000L else 5000L + Random.nextLong(9_000L))
     }
 
     /** What next: over to an app, wander somewhere, or stay put. */

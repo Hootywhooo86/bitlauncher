@@ -360,6 +360,11 @@ object Chimes {
     val ALL = listOf(
         Tune("chime_coin", "Coin", Kind.NOTIFICATION), Tune("chime_heart", "Heart", Kind.NOTIFICATION),
         Tune("chime_oneup", "1-UP", Kind.NOTIFICATION), Tune("chime_bell", "Bell", Kind.NOTIFICATION),
+        Tune("ring_pixelpluck", "Pixel Pluck", Kind.RINGTONE), Tune("ring_coinpluck", "Coin Pluck", Kind.RINGTONE),
+        Tune("ring_glitchbell", "Glitch Bell", Kind.RINGTONE), Tune("ring_marimbaboy", "Marimba Boy", Kind.RINGTONE),
+        Tune("ring_mainmenu", "Main Menu", Kind.RINGTONE), Tune("ring_powerup", "Power Up", Kind.RINGTONE),
+        Tune("ring_itemget", "Item Get", Kind.RINGTONE), Tune("ring_droplet", "Droplet", Kind.RINGTONE),
+        Tune("ring_combo", "Combo", Kind.RINGTONE), Tune("ring_overclock", "Overclock", Kind.RINGTONE),
         Tune("ring_pocket", "Pocket", Kind.RINGTONE), Tune("ring_ringring", "Ring Ring", Kind.RINGTONE),
         Tune("ring_super", "Super", Kind.RINGTONE), Tune("ring_neon", "Neon", Kind.RINGTONE),
         Tune("ring_turbo", "Turbo", Kind.RINGTONE), Tune("ring_blast", "Blast", Kind.RINGTONE),
