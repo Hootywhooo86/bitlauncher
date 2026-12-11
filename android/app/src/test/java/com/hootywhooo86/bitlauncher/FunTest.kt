@@ -415,7 +415,7 @@ class FunTest {
     @Test
     fun ringtonesAlarmsAndChimesShipAndCanBeAdded() {
         for (t in Chimes.ALL) assertNotEquals("${t.res} is in the app", 0, Sounds.res(ctx, t.res))
-        assertEquals(19, Chimes.ALL.count { it.kind == Chimes.Kind.RINGTONE })
+        assertEquals(29, Chimes.ALL.count { it.kind == Chimes.Kind.RINGTONE })
         assertEquals(3, Chimes.ALL.count { it.kind == Chimes.Kind.ALARM })
         assertEquals(4, Chimes.ALL.count { it.kind == Chimes.Kind.NOTIFICATION })
         assertEquals("Ringtones/bitlauncher", Chimes.Kind.RINGTONE.folder)
