@@ -57,10 +57,20 @@ jobs:
           java-version: 21
           cache: gradle
 
+      # Robolectric downloads a big Android jar from Maven Central for the tests. Keep it between
+      # runs, so a busy Maven Central (HTTP 429) can't stop a release.
+      - uses: actions/cache@v4
+        if: steps.v.outputs.skip != 'true'
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Tests
         if: steps.v.outputs.skip != 'true'
         working-directory: android
-        run: ./gradlew testDebugUnitTest
+        # One retry, only for downloads that failed; a real test failure fails both times.
+        run: ./gradlew testDebugUnitTest || { echo "Retrying once in 60s (network)"; sleep 60; ./gradlew testDebugUnitTest; }
 
       - name: Decode signing key
         if: steps.v.outputs.skip != 'true'
