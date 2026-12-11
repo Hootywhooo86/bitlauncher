@@ -18,7 +18,7 @@ object Startup {
         Triple("crt", "CRT power-on", "A bright line in the dark opens up into the screen, like an old TV."),
         Triple("dissolve", "Pixel dissolve", "The screen breaks into blocks that fall away to show home."),
         Triple("loading", "Cartridge load", "LOADING, a bar of blocks fills up, READY!, and it slides away."),
-        Triple("train", "Train arrival", "The little train runs across and leaves home behind it."),
+        Triple("coin", "Insert coin", "INSERT COIN blinks, a coin drops in, PLAYER 1, and the screen splits open."),
     )
     const val OFF = "off"
 
@@ -30,7 +30,7 @@ object Startup {
         "crt" -> 900f
         "dissolve" -> 1000f
         "loading" -> 1500f
-        "train" -> 1400f
+        "coin" -> 1600f
         else -> 1500f
     }
 
@@ -159,46 +159,49 @@ class StartupView(context: Context, val style: String, private val accent: Int) 
                 }
                 c.restore()
             }
-            "train" -> {
-                // The train crosses (0-1300); home shows behind it, the cover ahead of it.
-                val trainW = u * 48
-                val x = snap(-trainW + (w + trainW * 2) * (t / 1300f).coerceAtMost(1f))
+            "coin" -> {
+                // INSERT COIN blinks (0-500), a coin drops into the slot (500-850), PLAYER 1 (850-1200),
+                // then the screen parts in the middle, top half up and bottom half down (1200-1600).
+                val open = ease((t - 1200f) / 400f) * (h / 2)
                 p.color = Pixel.BG; p.alpha = 255
-                c.drawRect(x, 0f, w, h, p)
-                val base = snap(h * 0.62f)
-                drawTrain(c, x - trainW, base)
+                c.drawRect(0f, 0f, w, snap(h / 2 - open), p)
+                c.drawRect(0f, snap(h / 2 + open), w, h, p)
+                if (t < 1200f) {
+                    text.textSize = Pixel.dp(context, 14f)
+                    text.color = Pixel.INK; text.alpha = 255
+                    val label = if (t < 850f) "INSERT COIN" else "PLAYER 1"
+                    val blink = t < 500f && (t / 160f).toInt() % 2 == 1
+                    if (!blink) {
+                        if (t >= 850f) text.color = accent
+                        c.drawText(label, (w - text.measureText(label)) / 2, h / 2 - Pixel.dp(context, 40f), text)
+                    }
+                    // The slot.
+                    val sw = u * 10
+                    p.color = Pixel.PANEL
+                    c.drawRect(w / 2 - sw / 2 - u * 2, h / 2 + u * 6, w / 2 + sw / 2 + u * 2, h / 2 + u * 14, p)
+                    p.color = Color.BLACK
+                    c.drawRect(w / 2 - sw / 2, h / 2 + u * 9, w / 2 + sw / 2, h / 2 + u * 11, p)
+                    // The coin: a pixel disc that falls and slips into the slot.
+                    if (t in 500f..850f) {
+                        val k = ((t - 500f) / 350f)
+                        val cy = snap(h / 2 - u * 6 + u * 15 * k * k)
+                        if (cy < h / 2 + u * 9) drawCoin(c, w / 2, cy)
+                    }
+                }
             }
         }
     }
 
-    private fun drawTrain(c: Canvas, left: Float, bottom: Float) {
-        // Engine and two cars in blocks of u, wheels bobbing.
-        fun box(x: Int, y: Int, bw: Int, bh: Int, color: Int) {
-            p.color = color; p.alpha = 255
-            c.drawRect(left + x * u, bottom - (y + bh) * u, left + (x + bw) * u, bottom - y * u, p)
-        }
-        val bob = if ((t / 80f).toInt() % 2 == 0) 0 else 1
-        for (car in 0..1) {
-            val x0 = car * 15
-            box(x0, 2 + bob, 13, 8, Pixel.PANEL)
-            box(x0 + 1, 5 + bob, 11, 3, accent)
-            box(x0 + 2, 0, 3, 2, Pixel.INK)
-            box(x0 + 8, 0, 3, 2, Pixel.INK)
-        }
-        box(30, 2 + bob, 16, 7, accent) // engine
-        box(30, 9 + bob, 6, 5, accent) // cab
-        box(31, 10 + bob, 4, 3, Pixel.BG)
-        box(41, 9 + bob, 2, 4, Pixel.INK) // chimney
-        box(46, 2 + bob, 2, 3, Pixel.INK) // buffer
-        box(32, 0, 3, 2, Pixel.INK)
-        box(38, 0, 3, 2, Pixel.INK)
-        box(43, 0, 3, 2, Pixel.INK)
-        // Puffs of steam behind the chimney.
-        for (i in 0..2) {
-            val age = ((t / 120f) + i) % 3
-            val s = 2 + age.toInt()
-            p.color = Pixel.MUTED; p.alpha = (200 - age * 60).toInt().coerceIn(0, 255)
-            c.drawRect(left + (40 - age * 5) * u, bottom - (15 + age * 3 + s) * u, left + (40 - age * 5 + s) * u, bottom - (15 + age * 3) * u, p)
+    /** A gold pixel coin centred on (cx, cy). */
+    private fun drawCoin(c: Canvas, cx: Float, cy: Float) {
+        val rows = listOf("..####..", ".#oooo#.", "#oo##oo#", "#oo##oo#", "#oo##oo#", "#oo##oo#", ".#oooo#.", "..####..")
+        for ((r, line) in rows.withIndex()) for ((i, ch) in line.withIndex()) {
+            if (ch == '.') continue
+            p.color = if (ch == '#') Color.rgb(176, 120, 24) else Color.rgb(250, 204, 72)
+            p.alpha = 255
+            val x = cx - 4 * u + i * u
+            val y = cy - 4 * u + r * u
+            c.drawRect(x, y, x + u, y + u, p)
         }
     }
 
