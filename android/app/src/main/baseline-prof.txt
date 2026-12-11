@@ -1,0 +1,5 @@
+# Startup profile: every class and method of the launcher itself gets compiled ahead of time
+# when installed or updated, instead of warming up slowly on the first opens. The app is small
+# enough that all of it is worth it.
+HSPLcom/hootywhooo86/bitlauncher/**;->**(**)**
+Lcom/hootywhooo86/bitlauncher/**;

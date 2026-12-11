@@ -360,10 +360,17 @@ object Chimes {
     val ALL = listOf(
         Tune("chime_coin", "Coin", Kind.NOTIFICATION), Tune("chime_heart", "Heart", Kind.NOTIFICATION),
         Tune("chime_oneup", "1-UP", Kind.NOTIFICATION), Tune("chime_bell", "Bell", Kind.NOTIFICATION),
-        Tune("ring_overworld", "Overworld", Kind.RINGTONE), Tune("ring_cartridge", "Cartridge", Kind.RINGTONE),
-        Tune("ring_starlight", "Starlight", Kind.RINGTONE),
-        Tune("alarm_sunrise", "Sunrise", Kind.ALARM), Tune("alarm_wakeup", "Wake Up", Kind.ALARM),
+        Tune("ring_pocket", "Pocket", Kind.RINGTONE), Tune("ring_ringring", "Ring Ring", Kind.RINGTONE),
+        Tune("ring_super", "Super", Kind.RINGTONE), Tune("ring_neon", "Neon", Kind.RINGTONE),
+        Tune("ring_turbo", "Turbo", Kind.RINGTONE), Tune("ring_blast", "Blast", Kind.RINGTONE),
+        Tune("ring_village", "Village", Kind.RINGTONE), Tune("ring_lobit", "Lo-Bit", Kind.RINGTONE),
+        Tune("ring_moonlit", "Moonlit", Kind.RINGTONE),
+        Tune("alarm_rooster", "Rooster", Kind.ALARM), Tune("alarm_levelup", "Level Up", Kind.ALARM),
+        Tune("alarm_redalert", "Red Alert", Kind.ALARM),
     )
+
+    /** Tunes from an earlier version, taken back out of the phone's sounds when the new ones go in. */
+    val RETIRED = listOf("Overworld", "Cartridge", "Starlight", "Sunrise", "Wake Up")
 
     private var preview: android.media.MediaPlayer? = null
 
@@ -393,6 +400,11 @@ object Chimes {
         val collection = android.provider.MediaStore.Audio.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val added = HashMap<Kind, Int>()
         var already = 0
+        for (old in RETIRED) try {
+            resolver.delete(collection, "${android.provider.MediaStore.Audio.Media.DISPLAY_NAME} = ?", arrayOf("bitlauncher $old.ogg"))
+        } catch (e: Exception) {
+            // Not ours to remove (or already gone): leave it.
+        }
         for (tune in ALL) {
             val file = "bitlauncher ${tune.name}.ogg"
             val exists = try {

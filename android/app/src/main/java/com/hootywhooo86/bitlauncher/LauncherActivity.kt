@@ -433,6 +433,10 @@ class LauncherActivity : Activity() {
         buildUndoBar()
         root.setOnDragListener { _, e -> onDrag(e) }
         setContentView(root)
+        if (!Startup.played) {
+            Startup.played = true
+            Startup.play(root, prefs.startupAnim, prefs.accent)
+        }
     }
 
     /** Size the dock and pad the pages around the system bars. */

@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         // CI passes -PversionName/-PversionCode; this line is the source of truth for releases.
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 100
-        versionName = (project.findProperty("versionName") as String?) ?: "0.25.0"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.26.0"
     }
 
     signingConfigs {
@@ -53,6 +53,10 @@ android {
 
 dependencies {
     // No AndroidX, no UI toolkit: the framework only, so the home screen starts fast.
+    // The one exception: installs the startup profile (src/main/baseline-prof.txt) so Android
+    // compiles the launcher ahead of time on install and the first open after an update is
+    // as quick as the hundredth. Tiny, and it runs once in the background.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     testImplementation("junit:junit:4.13.2")
     // android.jar stubs org.json for unit tests; this is the real one.
     testImplementation("org.json:json:20240303")

@@ -173,7 +173,13 @@ class DockDrawable(context: Context, var style: String) : Drawable() {
 /** Page transitions when swiping between home pages. */
 object PageTransitions {
     /** (key, name). */
-    val ALL = listOf("slide" to "Slide", "dissolve" to "Pixel dissolve", "cube" to "Cube", "stack" to "Card stack")
+    val ALL = listOf(
+        "slide" to "Slide", "dissolve" to "Pixel dissolve", "cube" to "Cube", "stack" to "Card stack",
+        CANVAS to "Canvas: one big page",
+    )
+
+    /** Not a transition: home is one long surface you pan freely and leave wherever you like. */
+    const val CANVAS = "canvas"
 
     /**
      * The order blocks appear in for the pixel dissolve: a fixed shuffle of [cols] x [rows]

@@ -190,12 +190,19 @@ class Workspace(context: Context) : ViewGroup(context) {
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         if (width > 0) onScrolled?.invoke(l / width.toFloat())
+        followCanvas()
         applyTransition()
     }
 
     /** How pages move between each other (see PageTransitions.ALL). */
     var transition = "slide"
-        set(v) { field = v; applyTransition() }
+        set(v) {
+            val wasFree = field == PageTransitions.CANVAS
+            field = v
+            // Leaving the canvas: line back up on a page.
+            if (wasFree && !free && width > 0) snapTo(currentPage, animate = false)
+            applyTransition()
+        }
 
     private val dissolveCols = 12
     private val dissolveRows = 20
@@ -272,7 +279,28 @@ class Workspace(context: Context) : ViewGroup(context) {
     fun page(i: Int): CellLayout? = getChildAt(i) as? CellLayout
 
     /** Pages currently on screen. */
-    fun visiblePages(): IntRange = currentPage until minOf(currentPage + panes, childCount)
+    fun visiblePages(): IntRange {
+        if (!free || width == 0) return currentPage until minOf(currentPage + panes, childCount)
+        // On the canvas the view can straddle two screens: every page any part of which shows.
+        val first = (scrollX.coerceAtLeast(0) / width) * panes
+        val last = ((scrollX + width - 1).coerceAtLeast(0) / width) * panes + panes
+        return first.coerceAtMost(childCount) until minOf(last, childCount)
+    }
+
+    /** Canvas mode: no pages to snap to, just one surface that stays where you leave it. */
+    val free: Boolean get() = transition == PageTransitions.CANVAS
+
+    private fun maxScroll() = ((screenCount - 1) * width).coerceAtLeast(0)
+
+    /** On the canvas, the page nearest the middle of the screen counts as the current one. */
+    private fun followCanvas() {
+        if (!free || width == 0 || childCount == 0) return
+        val near = (((scrollX + width / 2) / width) * panes).coerceIn(0, ((screenCount - 1) * panes).coerceAtLeast(0))
+        if (near != currentPage) {
+            currentPage = near
+            listener?.onPageChanged(near)
+        }
+    }
 
     private fun paneWidth() = (width - paddingLeft - paddingRight - gutter * (panes - 1)) / panes
 
@@ -292,7 +320,8 @@ class Workspace(context: Context) : ViewGroup(context) {
             val left = (i / panes) * width + paddingLeft + (i % panes) * (pw + gutter)
             getChildAt(i).layout(left, paddingTop, left + pw, b - t - paddingBottom)
         }
-        if (scroller.isFinished) scrollTo((currentPage / panes) * width, 0)
+        if (scroller.isFinished && !free) scrollTo((currentPage / panes) * width, 0)
+        else if (scroller.isFinished && scrollX > maxScroll()) scrollTo(maxScroll(), 0)
     }
 
     fun snapTo(page: Int, animate: Boolean = true, velocityX: Float = 0f) {
@@ -422,7 +451,17 @@ class Workspace(context: Context) : ViewGroup(context) {
                 v?.computeCurrentVelocity(1000)
                 val vx = v?.xVelocity ?: 0f
                 val vy = v?.yVelocity ?: 0f
-                if (mode == 1) {
+                if (mode == 1 && free) {
+                    // Glide on with the fling and stop wherever it runs out; back inside the edges if pulled past them.
+                    val maxX = maxScroll()
+                    if (scrollX < 0 || scrollX > maxX) {
+                        val to = scrollX.coerceIn(0, maxX)
+                        scroller.startScroll(scrollX, 0, to - scrollX, 0, 260)
+                    } else if (abs(vx) > minFling / 4) {
+                        scroller.fling(scrollX, 0, -vx.toInt(), 0, 0, maxX, 0, 0, width / 8, 0)
+                    }
+                    postInvalidateOnAnimation()
+                } else if (mode == 1) {
                     val page = when {
                         vx < -minFling -> currentPage + panes
                         vx > minFling -> currentPage - panes

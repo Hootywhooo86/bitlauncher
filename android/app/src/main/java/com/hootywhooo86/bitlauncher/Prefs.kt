@@ -230,6 +230,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("searchHistory", true)
         set(v) = sp.edit().putBoolean("searchHistory", v).apply()
     /** Live suggestions from the search engine as you type (each letter goes to it). Off by default. */
+    /** What plays when the launcher starts fresh (see Startup.ALL), or "off". */
+    var startupAnim: String
+        get() = sp.getString("startupAnim", "boot")!!
+        set(v) = sp.edit().putString("startupAnim", v).apply()
+
     var searchSuggest: Boolean
         get() = sp.getBoolean("searchSuggest", false)
         set(v) = sp.edit().putBoolean("searchSuggest", v).apply()
@@ -436,6 +441,7 @@ class Prefs(context: Context) {
         .put("searchHistory", searchHistory)
         .put("searchEngine", searchEngine)
         .put("searchSuggest", searchSuggest)
+        .put("startupAnim", startupAnim)
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
         .put("iconMotion", iconMotion)
@@ -496,6 +502,7 @@ class Prefs(context: Context) {
         searchHistory = o.optBoolean("searchHistory", searchHistory)
         searchEngine = o.optString("searchEngine", searchEngine)
         searchSuggest = o.optBoolean("searchSuggest", searchSuggest)
+        startupAnim = o.optString("startupAnim", startupAnim)
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
         iconMotion = o.optString("iconMotion", iconMotion)

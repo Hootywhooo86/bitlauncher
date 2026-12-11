@@ -161,7 +161,19 @@ class SettingsActivity : Activity() {
         for ((key, name) in IconMotion.ALL) body.addView(choice(name.uppercase(), prefs.iconMotion == key) { changed { prefs.iconMotion = key } }.full())
 
         section("PAGE TRANSITION")
+        body.addView(note("Or Canvas: no pages to flip, home is one long surface. Swipe to pan, fling to glide, and it stays wherever you leave it."))
         for ((key, name) in PageTransitions.ALL) body.addView(choice(name.uppercase(), prefs.pageTransition == key) { changed { prefs.pageTransition = key } }.full())
+
+        section("STARTUP ANIMATION")
+        body.addView(note("Plays when the launcher starts fresh: after the phone restarts or bitlauncher updates. Tap one to pick it and watch it."))
+        for ((key, name, about) in Startup.ALL) {
+            body.addView(choice(name.uppercase(), prefs.startupAnim == key) {
+                changed { prefs.startupAnim = key }
+                Startup.play(window.decorView as android.view.ViewGroup, key, prefs.accent)
+            }.full())
+            body.addView(note(about))
+        }
+        body.addView(choice("OFF", prefs.startupAnim == Startup.OFF) { changed { prefs.startupAnim = Startup.OFF } }.full())
 
         section("DOCK")
         for ((key, name) in DockStyles.ALL) body.addView(choice(name.uppercase(), prefs.dockStyle == key) { changed { prefs.dockStyle = key } }.full())
@@ -793,10 +805,16 @@ class SettingsActivity : Activity() {
         for (kind in Chimes.Kind.values()) {
             val tunes = Chimes.ALL.filter { it.kind == kind }
             body.addView(note(kind.words.replaceFirstChar { it.uppercase() }))
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (t in tunes) row.addView(Pixel.button(this, t.name.uppercase(), accent) { Pixel.say(this, Chimes.preview(this, t)) },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Pixel.dpi(this@SettingsActivity, 4) })
-            body.addView(row)
+            for (three in tunes.chunked(3)) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (t in three) row.addView(Pixel.button(this, t.name.uppercase(), accent) { Pixel.say(this, Chimes.preview(this, t)) },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = Pixel.dpi(this@SettingsActivity, 4)
+                        bottomMargin = Pixel.dpi(this@SettingsActivity, 4)
+                    })
+                repeat(3 - three.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+                body.addView(row)
+            }
         }
         body.addView(Pixel.button(this, "ADD ALL TO PHONE SOUNDS", accent) {
             Chimes.stopPreview()
