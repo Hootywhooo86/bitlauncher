@@ -514,6 +514,14 @@ class SettingsActivity : Activity() {
             } else if (prefs.lockBlocked) {
                 body.addView(note("Your phone stopped the pixel lock screen from opening last time. Turning bitlauncher off and on again in Accessibility usually fixes this."))
             }
+            body.addView(Pixel.label(this, "SCREEN OFF AFTER", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
+            row(listOf(10 to "10 SEC", 30 to "30 SEC", 60 to "1 MIN").map { (sec, label) ->
+                choice(label, prefs.lockTimeout == sec) { changed { prefs.lockTimeout = sec } }
+            })
+            body.addView(note("How long the pixel lock screen stays lit when nothing touches it, like Google's own."))
+            toggleRow("Stay on while charging", "Keep the pixel lock screen lit while plugged in, like a bedside clock. Off: it goes dark like any other time.", prefs.lockAwakeCharging) { v ->
+                changed { prefs.lockAwakeCharging = v }
+            }
             body.addView(Pixel.label(this, "LOOK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
             for (look in LockLooks.ALL) {
                 body.addView(choice(look.name.uppercase(), prefs.lockStyle == look.key) { changed { prefs.lockStyle = look.key } }.full())
@@ -797,6 +805,7 @@ class SettingsActivity : Activity() {
         simple("Lock home layout", prefs.layoutLocked) { prefs.layoutLocked = it }
         simple("Fahrenheit", prefs.fahrenheit) { prefs.fahrenheit = it }
         simple("Automatic backup", prefs.autoBackup) { prefs.autoBackup = it }
+        simple("Lock screen stays on while charging", prefs.lockAwakeCharging) { prefs.lockAwakeCharging = it }
         elsewhere("Weather", prefs.weather, "WEATHER") { prefs.weather = false }
         elsewhere("Pixel lock screen", prefs.lockScreen, "LOCK SCREEN") { prefs.lockScreen = false }
         elsewhere("Scene on phone lock screen", prefs.lockWallpaper, "SCENE") { prefs.lockWallpaper = false; LockWallpaper.clear(this) }

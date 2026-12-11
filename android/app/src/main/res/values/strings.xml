@@ -6,5 +6,5 @@
     <string name="bitter_search_widget_description">Search apps, contacts, notifications, events, settings and the web.</string>
     <string name="all_apps">All apps</string>
     <string name="all_apps_widget_description">Opens every app, A to Z.</string>
-    <string name="lock_service_description">Lets bitlauncher show its pixel lock screen when your screen turns off, and lock your screen when you double-tap empty space on home. It doesn\'t read or change anything on screen.</string>
+    <string name="lock_service_description">Lets bitlauncher put its pixel lock screen over your phone\'s own whenever the phone locks (screen off, folding shut, after a call), turn the screen off when the lock screen is left alone, and lock your screen when you double-tap empty space on home. It only notices that the phone\'s own screens changed; it doesn\'t read or change anything on screen.</string>
 </resources>

@@ -50,6 +50,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("lockScreen", false)
         set(v) = sp.edit().putBoolean("lockScreen", v).apply()
 
+    /** Seconds the pixel lock screen stays lit with nothing touched before the screen goes off. */
+    var lockTimeout: Int
+        get() = sp.getInt("lockTimeout", 10)
+        set(v) = sp.edit().putInt("lockTimeout", v).apply()
+
+    /** Keep the pixel lock screen lit while the phone is plugged in, like a bedside clock. */
+    var lockAwakeCharging: Boolean
+        get() = sp.getBoolean("lockAwakeCharging", false)
+        set(v) = sp.edit().putBoolean("lockAwakeCharging", v).apply()
+
     /** What notifications show on the lock screen: 0 app names only, 1 titles, 2 full text. */
     var lockDetail: Int
         get() = sp.getInt("lockDetail", 0)
@@ -393,6 +403,8 @@ class Prefs(context: Context) {
         .put("homeClock", homeClock)
         .put("dots", dots)
         .put("lockScreen", lockScreen)
+        .put("lockTimeout", lockTimeout)
+        .put("lockAwakeCharging", lockAwakeCharging)
         .put("lockDetail", lockDetail)
         .put("hidden", JSONArray(hidden.toList()))
         .put("theme", theme)
@@ -451,6 +463,8 @@ class Prefs(context: Context) {
         homeClock = o.optBoolean("homeClock", homeClock)
         dots = o.optBoolean("dots", dots)
         lockScreen = o.optBoolean("lockScreen", lockScreen)
+        lockTimeout = o.optInt("lockTimeout", lockTimeout)
+        lockAwakeCharging = o.optBoolean("lockAwakeCharging", lockAwakeCharging)
         lockDetail = o.optInt("lockDetail", lockDetail)
         theme = o.optString("theme", theme)
         chargeStyle = o.optString("chargeStyle", chargeStyle)

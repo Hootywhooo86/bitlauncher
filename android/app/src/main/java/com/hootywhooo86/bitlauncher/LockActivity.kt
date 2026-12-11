@@ -36,6 +36,8 @@ class BitApp : Application() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    // With the accessibility service on, it handles this itself (and more).
+                    if (LockService.active) return
                     LockWallpaper.sync(context)
                     showLock()
                 }

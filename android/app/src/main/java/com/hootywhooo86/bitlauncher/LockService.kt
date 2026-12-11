@@ -14,15 +14,70 @@ import android.view.accessibility.AccessibilityEvent
  */
 class LockService : AccessibilityService() {
     private var overlay: LockOverlay? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var listening = false
 
-    override fun onServiceConnected() {
+    /**
+     * The phone locks in more ways than the screen going off: folding the Fold shut, Lockdown,
+     * the screen coming back after a call. Each of these brings Google's lock screen up, so on
+     * each one, check, and put the pixel one over it.
+     */
+    private val screen = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: android.content.Intent) {
+            when (i.action) {
+                android.content.Intent.ACTION_SCREEN_OFF -> {
+                    overlay?.awayUntilLocked = false
+                    LockWallpaper.sync(c)
+                    // A call or alarm going is checked by the overlay itself (it never covers one).
+                    if (Prefs(c).lockScreen) showOverlay()
+                }
+                android.content.Intent.ACTION_SCREEN_ON -> {
+                    overlay?.awake()
+                    checkSoon()
+                }
+                android.content.Intent.ACTION_USER_PRESENT -> overlay?.awayUntilLocked = false
+                android.content.Intent.ACTION_POWER_CONNECTED, android.content.Intent.ACTION_POWER_DISCONNECTED -> overlay?.awake()
+            }
+        }
+    }
+
+    private val displays = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) = checkSoon()
+    }
+
+    private val check = Runnable { ensureLock() }
+
+    override fun onServiceConnected() = connected()
+
+    internal fun connected() {
         running = this
+        if (!listening) {
+            registerReceiver(screen, android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+                addAction(android.content.Intent.ACTION_POWER_CONNECTED)
+                addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
+            })
+            getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displays, main)
+            listening = true
+        }
+        // Turned on (or restarted by Android) while the phone is locked: cover it now.
+        checkSoon()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         overlay?.remove()
         overlay = null
         running = null
+        if (listening) {
+            try { unregisterReceiver(screen) } catch (e: Exception) {}
+            getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displays)
+            listening = false
+        }
+        main.removeCallbacks(check)
         return super.onUnbind(intent)
     }
 
@@ -34,12 +89,36 @@ class LockService : AccessibilityService() {
         false
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** Check now and once more a moment later: a fold or a lock can take a beat to settle. */
+    private fun checkSoon() {
+        main.removeCallbacks(check)
+        main.postDelayed(check, 250)
+        main.postDelayed(check, 1200)
+    }
+
+    /** If the phone is locked and the pixel lock screen isn't up (and wasn't put away on purpose), put it up. */
+    internal fun ensureLock(): Boolean {
+        if (!Prefs(this).lockScreen) return false
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (!keyguard.isKeyguardLocked) return false
+        val o = overlay
+        if (o != null && (o.showing || o.awayUntilLocked)) return false
+        return showOverlay() && overlay?.showing == true
+    }
+
+    /** Only the system's own screens are sent here (see lock_service.xml), and only that they changed. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName == "com.android.systemui") checkSoon()
+    }
+
     override fun onInterrupt() {}
 
     companion object {
         @Volatile
         private var running: LockService? = null
+
+        /** Is the service on and handling the screen going off itself? */
+        val active: Boolean get() = running != null
 
         fun isEnabled(context: Context): Boolean {
             val me = ComponentName(context, LockService::class.java).flattenToString()
@@ -67,8 +146,26 @@ class LockService : AccessibilityService() {
  * phone's own lock screen, where your PIN or fingerprint unlocks as usual; a notification you
  * tapped opens once you're in. It gets out of the way for calls and alarms.
  */
-class LockOverlay(private val service: AccessibilityService) : LockHost {
+class LockOverlay(private val service: LockService) : LockHost {
     private val wm = service.getSystemService(android.view.WindowManager::class.java)
+    private val power = service.getSystemService(android.os.PowerManager::class.java)
+    private var params: android.view.WindowManager.LayoutParams? = null
+
+    /** Up on screen right now. */
+    val showing: Boolean get() = frame != null
+
+    /**
+     * Put away on purpose while the phone is still locked (going to the PIN pad, the camera):
+     * don't cover that again until the phone is unlocked or the screen goes off.
+     */
+    var awayUntilLocked = false
+
+    /** Left alone on the lock screen: the screen goes off, as Google's lock screen would. */
+    private val sleep = Runnable {
+        if (showing && power.isInteractive && !keepAwake() && Build.VERSION.SDK_INT >= 28) {
+            service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
     private val audio = service.getSystemService(android.media.AudioManager::class.java)
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var frame: android.widget.FrameLayout? = null
@@ -86,12 +183,12 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
 
     private val playback = object : android.media.AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>) {
-            if (configs.any { ringing(it.audioAttributes.usage) }) remove()
+            if (busy()) remove() else main.postDelayed({ service.ensureLock() }, 500)
         }
     }
 
     private val modes = if (Build.VERSION.SDK_INT >= 31) android.media.AudioManager.OnModeChangedListener { mode ->
-        if (mode != android.media.AudioManager.MODE_NORMAL) main.post { remove() }
+        main.post { if (busy()) remove() else main.postDelayed({ service.ensureLock() }, 500) }
     } else null
 
     init {
@@ -104,16 +201,48 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
         usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE ||
         usage == android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION
 
-    /** A call or alarm is going: never cover it. */
-    private fun busy(): Boolean = audio.mode != android.media.AudioManager.MODE_NORMAL ||
-        audio.activePlaybackConfigurations.any { ringing(it.audioAttributes.usage) }
+    /**
+     * A call or alarm is going: never cover it. (Some apps leave the phone in "communication"
+     * mode long after a call; that only counts while a call's audio is really playing.)
+     */
+    private fun busy(): Boolean {
+        val playing = audio.activePlaybackConfigurations
+        return audio.mode == android.media.AudioManager.MODE_IN_CALL ||
+            audio.mode == android.media.AudioManager.MODE_RINGTONE ||
+            playing.any { ringing(it.audioAttributes.usage) }
+    }
+
+    private fun plugged(): Boolean = service.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        ?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } ?: false
+
+    /** Plugged in, with "stay on while charging" chosen. */
+    private fun keepAwake() = Prefs(service).lockAwakeCharging && plugged()
+
+    /** The screen came on, was touched, or the charger changed: start the quiet countdown again. */
+    fun awake() {
+        main.removeCallbacks(sleep)
+        if (!showing) return
+        val p = params
+        val f = frame
+        if (p != null && f != null) {
+            val want = if (keepAwake()) p.flags or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                else p.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+            if (want != p.flags) {
+                p.flags = want
+                try { wm.updateViewLayout(f, p) } catch (e: Exception) {}
+            }
+        }
+        if (!keepAwake()) main.postDelayed(sleep, Prefs(service).lockTimeout.coerceIn(5, 600) * 1000L)
+    }
 
     fun show() {
         PendingOpen.set(null)
+        awayUntilLocked = false
         if (busy()) return
         frame?.let { f ->
             if (screen?.root?.parent === f) {
                 screen?.reshow()
+                awake()
                 return
             }
             remove()
@@ -124,6 +253,11 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
                 super.onConfigurationChanged(newConfig)
                 post { relayout() }
+            }
+
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN || ev.actionMasked == android.view.MotionEvent.ACTION_UP) awake()
+                return super.dispatchTouchEvent(ev)
             }
         }
         frame = f
@@ -138,11 +272,13 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
         ).apply {
             if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
+        params = lp
         wm.addView(f, lp)
         val s = LockScreen(service, this)
         screen = s
         s.create()
         s.start()
+        awake()
     }
 
     private fun relayout() {
@@ -163,7 +299,11 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
         f.addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
 
-    override fun close() = remove()
+    /** Put away by the lock screen itself: unlocked, or off to the PIN pad or camera. */
+    override fun close() {
+        awayUntilLocked = service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+        remove()
+    }
 
     /**
      * Straight to the phone's PIN pad (fingerprint works there too), skipping its lock screen:
@@ -182,6 +322,7 @@ class LockOverlay(private val service: AccessibilityService) : LockHost {
     }
 
     fun remove() {
+        main.removeCallbacks(sleep)
         screen?.let {
             it.stop()
             it.destroy()

@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only used to lock the screen on a double tap. It reads nothing on screen. -->
+<!--
+  Locks the screen on a double tap, and puts the pixel lock screen over the phone's own.
+  It only hears that the system's own screens (com.android.systemui) changed, so it can check
+  whether the phone just locked. It reads nothing on screen.
+-->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeAnnouncement"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
     android:description="@string/lock_service_description"
-    android:notificationTimeout="0" />
+    android:notificationTimeout="200"
+    android:packageNames="com.android.systemui" />
