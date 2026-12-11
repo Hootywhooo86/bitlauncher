@@ -9,6 +9,28 @@ import java.math.RoundingMode
  * phone settings. All of it is plain logic here, so it's tested off the phone.
  */
 object Search {
+    private val DOMAIN = Regex("^(https?://)?([a-z0-9-]+\\.)+[a-z]{2,}(:[0-9]+)?(/\\S*)?$", RegexOption.IGNORE_CASE)
+    private val TLDS = setOf("com", "org", "net", "io", "dev", "app", "co", "uk", "ca", "us", "gov", "edu", "me", "tv", "ai", "gg", "info", "xyz", "de", "fr", "au", "nz", "jp", "ly", "fm", "news", "shop", "blog", "page", "link", "site", "tech")
+
+    /** A web address you'd want to open rather than search for: "nytimes.com", "https://x.dev/a". */
+    fun webAddress(q: String): String? {
+        val t = q.trim()
+        if (t.contains(' ') || !DOMAIN.matches(t)) return null
+        val host = t.removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':')
+        if (!t.startsWith("http") && host.substringAfterLast('.').lowercase() !in TLDS) return null
+        return if (t.startsWith("http://") || t.startsWith("https://")) t else "https://$t"
+    }
+
+    /** A phone number: digits with the usual + ( ) - . and spaces, at least 3 digits. */
+    fun phoneNumber(q: String): String? {
+        val t = q.trim()
+        if (!t.matches(Regex("^\\+?[0-9 ()\\-.]{3,20}$"))) return null
+        val digits = t.count { it.isDigit() }
+        if (digits < 3 || calculate(t) != null && t.any { it == '-' } && digits < 7) return null
+        return t
+    }
+
+    fun isEmail(q: String): Boolean = q.trim().matches(Regex("^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$", RegexOption.IGNORE_CASE))
     // ---------------------------------------------------------------- maths
 
     /**

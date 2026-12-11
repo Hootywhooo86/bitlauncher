@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sounds and pixel icons are looked up by name at runtime, so the release shrinker must not
+     drop any of them even if it can't see a direct reference. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/*,@drawable/px_icon_*" />

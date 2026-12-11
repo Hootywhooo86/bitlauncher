@@ -13,6 +13,7 @@ object IconStyles {
     /** (key, name). */
     val ALL = listOf(
         "sprite" to "Plain sprites",
+        "handmade" to "Hand-made 128",
         "block" to "Blocks",
         "coin" to "Coins",
         "cartridge" to "Cartridges",
@@ -62,6 +63,7 @@ object IconStyles {
         "coin" -> coin(sprite, tile)
         "cartridge" -> cartridge(sprite, tile)
         "framed" -> framed(sprite)
+        "handmade" -> handmade(sprite)
         else -> sprite.copyOf()
     }
 
@@ -85,6 +87,64 @@ object IconStyles {
             }
         }
     }
+
+    /**
+     * Like a pixel artist redrew it: the colours cut to a small palette (up to 5, picked from
+     * the icon itself), a light edge where light hits the top-left, a shade on the bottom-right,
+     * and an outline in a deep shade of the colour it wraps instead of one flat grey.
+     */
+    fun handmade(sprite: IntArray): IntArray {
+        val body = IntArray(sprite.size) { i -> sprite[i].takeIf { Color.alpha(it) != 0 && it != Pixel.SHADOW } ?: 0 }
+        val palette = palette(body.filter { it != 0 }, 5)
+        if (palette.isEmpty()) return sprite.copyOf()
+        val flat = IntArray(body.size) { i -> if (body[i] == 0) 0 else nearest(palette, body[i]) }
+        fun at(x: Int, y: Int) = if (x < 0 || y < 0 || x >= S || y >= S) 0 else flat[y * S + x]
+        val out = IntArray(flat.size)
+        for (y in 0 until S) for (x in 0 until S) {
+            val c = flat[y * S + x]
+            if (c != 0) {
+                out[y * S + x] = when {
+                    at(x - 1, y) == 0 || at(x, y - 1) == 0 -> blend(c, Color.WHITE, 0.28f)
+                    at(x + 1, y) == 0 || at(x, y + 1) == 0 -> blend(c, Color.BLACK, 0.25f)
+                    else -> c
+                }
+            } else {
+                // Outline: the darkest shade of whichever neighbour it touches.
+                val n = listOf(at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)).firstOrNull { it != 0 } ?: continue
+                out[y * S + x] = blend(n, Color.BLACK, 0.72f)
+            }
+        }
+        return out
+    }
+
+    /** Up to [k] colours that best stand for [colors]: a few rounds of k-means, started spread by brightness. */
+    fun palette(colors: List<Int>, k: Int): List<Int> {
+        val distinct = colors.distinct()
+        if (distinct.size <= k) return distinct
+        val sorted = distinct.sortedBy { lum(it) }
+        var centres = List(k) { sorted[(it * (sorted.size - 1)) / (k - 1)] }
+        repeat(6) {
+            val sums = Array(k) { LongArray(4) }
+            for (c in colors) {
+                val j = centres.indices.minBy { dist(centres[it], c) }
+                sums[j][0] += Color.red(c).toLong(); sums[j][1] += Color.green(c).toLong(); sums[j][2] += Color.blue(c).toLong(); sums[j][3]++
+            }
+            centres = centres.indices.map { j ->
+                val s = sums[j]
+                if (s[3] == 0L) centres[j] else Color.rgb((s[0] / s[3]).toInt(), (s[1] / s[3]).toInt(), (s[2] / s[3]).toInt())
+            }
+        }
+        return centres.distinct()
+    }
+
+    private fun dist(a: Int, b: Int): Int {
+        val dr = Color.red(a) - Color.red(b)
+        val dg = Color.green(a) - Color.green(b)
+        val db = Color.blue(a) - Color.blue(b)
+        return 2 * dr * dr + 4 * dg * dg + 3 * db * db
+    }
+
+    private fun nearest(palette: List<Int>, c: Int) = palette.minBy { dist(it, c) }
 
     /** The sprite's own average colour (of its opaque, non-outline pixels). */
     private fun average(sprite: IntArray): Int {

@@ -49,6 +49,11 @@ class SettingsActivity : Activity() {
         handleSignInReturn(intent)
     }
 
+    override fun onPause() {
+        super.onPause()
+        Chimes.stopPreview()
+    }
+
     override fun onResume() {
         super.onResume()
         render() // the default-home row changes after the system dialog
@@ -132,6 +137,7 @@ class SettingsActivity : Activity() {
         ))
         body.addView(Pixel.label(this, "WEB SEARCH WITH", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(SearchLooks.ENGINES.map { (k, n) -> choice(n.uppercase(), prefs.searchEngine == k) { changed { prefs.searchEngine = k } } })
+        toggleRow("Suggestions as you type", "Shows what your search engine suggests. Each letter you type goes to it, so it's off unless you want it.", prefs.searchSuggest) { v -> changed { prefs.searchSuggest = v } }
         body.addView(Pixel.label(this, "BAR ON HOME, UNDER THE DOCK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf(
             choice("ON", prefs.homeSearchBar) { changed { prefs.homeSearchBar = true } },
@@ -782,9 +788,18 @@ class SettingsActivity : Activity() {
         body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         for (t in Toggles.FUN.filter { !it.sound }) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
         if (prefs.goldTrain) toggleRow("Gold train", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldTrain = v } }
-        body.addView(Pixel.label(this, "GAME CHIMES", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
-        body.addView(note("A coin, a heart, a 1-UP and a bell. Add them to your phone's notification sounds, then pick one for any app in Android's settings: the app, Notifications, Sound."))
-        body.addView(Pixel.button(this, "ADD CHIMES TO PHONE SOUNDS", accent) {
+        body.addView(Pixel.label(this, "RINGTONES, ALARMS & CHIMES", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
+        body.addView(note("Chiptune ringtones, alarms and notification chimes. Tap one to hear it, then add them all to your phone and pick them in Android's Sound settings or your Clock app."))
+        for (kind in Chimes.Kind.values()) {
+            val tunes = Chimes.ALL.filter { it.kind == kind }
+            body.addView(note(kind.words.replaceFirstChar { it.uppercase() }))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (t in tunes) row.addView(Pixel.button(this, t.name.uppercase(), accent) { Pixel.say(this, Chimes.preview(this, t)) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = Pixel.dpi(this@SettingsActivity, 4) })
+            body.addView(row)
+        }
+        body.addView(Pixel.button(this, "ADD ALL TO PHONE SOUNDS", accent) {
+            Chimes.stopPreview()
             Pixel.say(this, Chimes.addToPhone(this))
         }.full())
 
@@ -801,6 +816,7 @@ class SettingsActivity : Activity() {
         simple("Scene visitors", prefs.sceneVisitors) { prefs.sceneVisitors = it }
         simple("Search bar on home", prefs.homeSearchBar) { prefs.homeSearchBar = it }
         simple("Remember searches", prefs.searchHistory) { prefs.searchHistory = it }
+        simple("Search suggestions as you type", prefs.searchSuggest) { prefs.searchSuggest = it }
         simple("Keyboard opens with drawer", prefs.drawerKeyboard) { prefs.drawerKeyboard = it }
         simple("Lock home layout", prefs.layoutLocked) { prefs.layoutLocked = it }
         simple("Fahrenheit", prefs.fahrenheit) { prefs.fahrenheit = it }

@@ -113,20 +113,22 @@ class SceneView(context: Context) : View(context) {
 
     /** The locomotive wears the accent colour. */
     var accent = Pixel.ACCENTS[0]
-    private val trainFrame = object : Runnable {
-        override fun run() {
-            if (trainX.isNaN()) return
-            trainX += 1f // about 30 virtual px a second
-            trainTick++
-            if (trainX > vw + 4) {
-                trainX = Float.NaN
-                rainbowTrain = false
-                scheduleTrain(60_000L + Random.nextLong(60_000L))
-            } else {
-                main.postDelayed(this, 33)
-            }
+    /** The train glides on the display's own clock: about 30 virtual px a second, evenly. */
+    private var trainMs = 0f
+    private val trainLoop = FrameLoop { dt ->
+        if (trainX.isNaN()) return@FrameLoop false
+        trainX += dt * 0.03f
+        trainMs += dt
+        trainTick = (trainMs / 33f).toInt()
+        if (trainX > vw + 4) {
+            trainX = Float.NaN
+            rainbowTrain = false
+            scheduleTrain(60_000L + Random.nextLong(60_000L))
             invalidate()
+            return@FrameLoop false
         }
+        invalidate()
+        true
     }
     private val nextTrain = Runnable { startTrain() }
 
@@ -139,12 +141,13 @@ class SceneView(context: Context) : View(context) {
     fun startTrain() {
         if (scene != "railway" || windowVisibility != VISIBLE || !Pixel.motion(context) || savingPower() || !trainX.isNaN()) return
         trainX = -TrainArt.length(trainCars).toFloat()
-        main.post(trainFrame)
+        trainMs = 0f
+        trainLoop.start()
         onEvent?.invoke("train")
     }
 
     private fun stopTrain() {
-        main.removeCallbacks(trainFrame)
+        trainLoop.stop()
         main.removeCallbacks(nextTrain)
         trainX = Float.NaN
     }

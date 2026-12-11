@@ -143,7 +143,7 @@ class LauncherSmokeTest {
         drawer.search.setText("wifi")
         idle()
         assertTrue(hasVisibleText(drawer, "Wi-Fi"))
-        assertTrue(hasVisibleText(drawer, "Search the web for"))
+        assertTrue(hasVisibleText(drawer, "Search \""))
     }
 
     private fun findDrawer(v: View): DrawerView? {

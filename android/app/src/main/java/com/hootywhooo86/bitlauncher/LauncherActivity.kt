@@ -380,6 +380,7 @@ class LauncherActivity : Activity() {
         drawer.visibility = View.GONE
         drawer.onOpenFirst = { launch(it.key, null) }
         drawer.answersFor = { q, matches -> searchAnswers(q, matches) }
+        bitter.onMore = { if (::drawer.isInitialized) drawer.requery() }
         drawer.recentFor = {
             val hidden = prefs.hidden
             usage.recent().mapNotNull { apps.find(it) }.filter { it.key.id() !in hidden }

@@ -142,6 +142,7 @@ class BitterSearchView(
             if (prefs.searchApps > 0) addView(rowBox, LayoutParams(-1, -2).apply { topMargin = gap })
             addView(bar, LayoutParams(-1, -2).apply { topMargin = gap; bottomMargin = gap })
         }
+        engine.onMore = { render() }
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

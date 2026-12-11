@@ -350,17 +350,51 @@ class TrophyIcon(context: Context, var earned: Boolean) : android.view.View(cont
  * launcher can't change another app's sound without doubling it up.
  */
 object Chimes {
-    val ALL = listOf("chime_coin" to "Coin", "chime_heart" to "Heart", "chime_oneup" to "1-UP", "chime_bell" to "Bell")
+    enum class Kind(val folder: String, val column: String, val words: String) {
+        NOTIFICATION("Notifications/bitlauncher", android.provider.MediaStore.Audio.Media.IS_NOTIFICATION, "notification sounds"),
+        RINGTONE("Ringtones/bitlauncher", android.provider.MediaStore.Audio.Media.IS_RINGTONE, "ringtones"),
+        ALARM("Alarms/bitlauncher", android.provider.MediaStore.Audio.Media.IS_ALARM, "alarm sounds"),
+    }
+    data class Tune(val res: String, val name: String, val kind: Kind)
 
-    /** Returns one honest sentence about what happened. */
+    val ALL = listOf(
+        Tune("chime_coin", "Coin", Kind.NOTIFICATION), Tune("chime_heart", "Heart", Kind.NOTIFICATION),
+        Tune("chime_oneup", "1-UP", Kind.NOTIFICATION), Tune("chime_bell", "Bell", Kind.NOTIFICATION),
+        Tune("ring_overworld", "Overworld", Kind.RINGTONE), Tune("ring_cartridge", "Cartridge", Kind.RINGTONE),
+        Tune("ring_starlight", "Starlight", Kind.RINGTONE),
+        Tune("alarm_sunrise", "Sunrise", Kind.ALARM), Tune("alarm_wakeup", "Wake Up", Kind.ALARM),
+    )
+
+    private var preview: android.media.MediaPlayer? = null
+
+    /** Plays one tune through the media volume, or stops the one playing. Returns what it did. */
+    fun preview(context: Context, tune: Tune): String {
+        stopPreview()
+        val id = Sounds.res(context, tune.res)
+        if (id == 0) return "That tune isn't in this build."
+        val why = Sounds.whyQuiet(context)
+        if (why != null) return why
+        preview = android.media.MediaPlayer.create(context, id)?.apply {
+            setOnCompletionListener { stopPreview() }
+            start()
+        }
+        return if (preview != null) "Playing ${tune.name}." else "That tune couldn't play."
+    }
+
+    fun stopPreview() {
+        preview?.let { try { it.stop() } catch (e: Exception) {}; it.release() }
+        preview = null
+    }
+
+    /** Adds every tune to the phone's own sound lists. Returns one honest sentence about what happened. */
     fun addToPhone(context: Context): String {
         if (android.os.Build.VERSION.SDK_INT < 29) return "Adding sounds needs Android 10 or newer."
         val resolver = context.contentResolver
         val collection = android.provider.MediaStore.Audio.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        var added = 0
+        val added = HashMap<Kind, Int>()
         var already = 0
-        for ((res, name) in ALL) {
-            val file = "bitlauncher $name.ogg"
+        for (tune in ALL) {
+            val file = "bitlauncher ${tune.name}.ogg"
             val exists = try {
                 resolver.query(collection, arrayOf(android.provider.MediaStore.Audio.Media._ID),
                     "${android.provider.MediaStore.Audio.Media.DISPLAY_NAME} = ?", arrayOf(file), null)?.use { it.count > 0 } ?: false
@@ -368,29 +402,31 @@ object Chimes {
                 false
             }
             if (exists) { already++; continue }
-            val id = Sounds.res(context, res)
+            val id = Sounds.res(context, tune.res)
             if (id == 0) continue
             try {
                 val values = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, file)
-                    put(android.provider.MediaStore.Audio.Media.TITLE, "bitlauncher $name")
+                    put(android.provider.MediaStore.Audio.Media.TITLE, "bitlauncher ${tune.name}")
                     put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/ogg")
-                    put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Notifications/bitlauncher")
-                    put(android.provider.MediaStore.Audio.Media.IS_NOTIFICATION, 1)
+                    put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, tune.kind.folder)
+                    put(tune.kind.column, 1)
                     put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
                 }
                 val uri = resolver.insert(collection, values) ?: continue
                 resolver.openOutputStream(uri)?.use { out -> context.resources.openRawResource(id).use { it.copyTo(out) } }
                 resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
-                added++
+                added[tune.kind] = (added[tune.kind] ?: 0) + 1
             } catch (e: Exception) {
-                return "Couldn't add the chimes: the phone didn't allow it."
+                return "Couldn't add the sounds: the phone didn't allow it."
             }
         }
+        val total = added.values.sum()
         return when {
-            added > 0 -> "Added $added chimes to your notification sounds. Pick one in Android's settings: an app, Notifications, Sound."
-            already > 0 -> "The chimes are already in your notification sounds."
-            else -> "No chimes to add in this build."
+            total > 0 -> "Added " + Kind.values().filter { (added[it] ?: 0) > 0 }.joinToString(", ") { "${added[it]} ${it.words}" } +
+                ". Pick them in Android's Sound settings, or in your Clock app for alarms."
+            already > 0 -> "They're already in your phone's sounds."
+            else -> "No sounds to add in this build."
         }
     }
 }

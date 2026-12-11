@@ -229,6 +229,11 @@ class Prefs(context: Context) {
     var searchHistory: Boolean
         get() = sp.getBoolean("searchHistory", true)
         set(v) = sp.edit().putBoolean("searchHistory", v).apply()
+    /** Live suggestions from the search engine as you type (each letter goes to it). Off by default. */
+    var searchSuggest: Boolean
+        get() = sp.getBoolean("searchSuggest", false)
+        set(v) = sp.edit().putBoolean("searchSuggest", v).apply()
+
     var searchEngine: String
         get() = sp.getString("searchEngine", "bit")!!
         set(v) = sp.edit().putString("searchEngine", v).apply()
@@ -430,6 +435,7 @@ class Prefs(context: Context) {
         .put("searchApps", searchApps)
         .put("searchHistory", searchHistory)
         .put("searchEngine", searchEngine)
+        .put("searchSuggest", searchSuggest)
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
         .put("iconMotion", iconMotion)
@@ -489,6 +495,7 @@ class Prefs(context: Context) {
         searchApps = o.optInt("searchApps", searchApps)
         searchHistory = o.optBoolean("searchHistory", searchHistory)
         searchEngine = o.optString("searchEngine", searchEngine)
+        searchSuggest = o.optBoolean("searchSuggest", searchSuggest)
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
         iconMotion = o.optString("iconMotion", iconMotion)

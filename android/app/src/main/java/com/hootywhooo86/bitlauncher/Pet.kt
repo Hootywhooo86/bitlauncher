@@ -2,6 +2,7 @@ package com.hootywhooo86.bitlauncher
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
@@ -305,16 +306,35 @@ object Pets {
     fun coat(kind: Kind, key: String): Coat = kind.coats.firstOrNull { it.key == key } ?: kind.coats[0]
 
     /** One pose, its bottom-left at ([left], [bottom]), one sprite pixel = [u]. */
-    fun draw(c: Canvas, p: Paint, map: Array<String>, coat: Coat, left: Float, bottom: Float, u: Float, facingRight: Boolean = true) {
-        val cols = map.maxOf { it.length }
-        val top = bottom - map.size * u
-        for (r in map.indices) for (col in map[r].indices) {
-            val color = coat.ink(map[r][col])
-            if (color == 0) continue
-            p.color = color
-            val x = if (facingRight) left + col * u else left + (cols - 1 - col) * u
-            c.drawRect(x, top + r * u, x + u, top + (r + 1) * u, p)
+    // Each pose is drawn once into a tiny bitmap (one pixel per sprite pixel) and then just
+    // stamped, scaled up without smoothing, instead of a few hundred rectangles every frame.
+    private val poses = HashMap<String, android.graphics.Bitmap>()
+    private val src = android.graphics.Rect()
+    private val dst = android.graphics.RectF()
+
+    fun pose(map: Array<String>, coat: Coat, facingRight: Boolean): android.graphics.Bitmap {
+        val key = "${System.identityHashCode(map)}:${coat.key}:$facingRight"
+        return poses.getOrPut(key) {
+            if (poses.size > 96) poses.clear()
+            val cols = map.maxOf { it.length }
+            val bmp = android.graphics.Bitmap.createBitmap(cols, map.size, android.graphics.Bitmap.Config.ARGB_8888)
+            for (r in map.indices) for (col in map[r].indices) {
+                val color = coat.ink(map[r][col])
+                if (color == 0) continue
+                bmp.setPixel(if (facingRight) col else cols - 1 - col, r, color)
+            }
+            bmp
         }
+    }
+
+    fun draw(c: Canvas, p: Paint, map: Array<String>, coat: Coat, left: Float, bottom: Float, u: Float, facingRight: Boolean = true) {
+        val bmp = pose(map, coat, facingRight)
+        p.color = Color.BLACK
+        p.isFilterBitmap = false
+        p.isAntiAlias = false
+        src.set(0, 0, bmp.width, bmp.height)
+        dst.set(left, bottom - bmp.height * u, left + bmp.width * u, bottom)
+        c.drawBitmap(bmp, src, dst, p)
     }
 }
 
@@ -369,16 +389,17 @@ class PetView(context: Context) : View(context) {
 
     private var target = 0f
     private var facingRight = true
-    private var frame = 0
-    private var hopT = 0
+    // Counted in ticks of TICK ms, but fractional: the pet moves on every screen refresh.
+    private var frame = 0f
+    private var hopT = 0f
     private var speed = 0.55f
     private var jumpFrom = 0f
     private var jumpTo = 0f
-    private var jumpT = 0
+    private var jumpT = 0f
     private var jumpN = 1
     private var jumpApp = -1
-    private var playT = 0
-    private var heartT = -1
+    private var playT = 0f
+    private var heartT = -1f
     private val flames = ArrayList<FloatArray>() // x, y, vx, vy, life
     private val unit get() = Pixel.dp(context, 1.6f)
     private val p = Paint()
@@ -392,12 +413,11 @@ class PetView(context: Context) : View(context) {
             else if (!v && mood == Mood.SLEEP) settle(Mood.SIT)
         }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            step()
-            invalidate()
-            if (ticking) main.postDelayed(this, TICK)
-        }
+    private val loop = FrameLoop { dt ->
+        if (!ticking) return@FrameLoop false
+        step(dt / TICK)
+        invalidate()
+        ticking
     }
 
     private val idle = Runnable { decide() }
@@ -438,12 +458,12 @@ class PetView(context: Context) : View(context) {
             return
         }
         ticking = true
-        main.post(tick)
+        loop.start()
     }
 
     private fun stopTicking() {
         ticking = false
-        main.removeCallbacks(tick)
+        loop.stop()
     }
 
     private fun finishNow() {
@@ -453,7 +473,7 @@ class PetView(context: Context) : View(context) {
             Mood.HOP, Mood.PLAY -> settle(if (night) Mood.SLEEP else Mood.SIT)
             else -> {}
         }
-        heartT = -1
+        heartT = -1f
         flames.clear()
         invalidate()
     }
@@ -487,6 +507,7 @@ class PetView(context: Context) : View(context) {
 
     fun walkTo(x: Float, fast: Boolean = false) {
         target = x.coerceIn(0f, maxX())
+        main.removeCallbacks(idle)
         facingRight = target > petX
         mood = Mood.WALK
         speed = if (fast) 1.4f else 0.55f
@@ -498,12 +519,14 @@ class PetView(context: Context) : View(context) {
         val spots = apps()
         if (width == 0 || index !in spots.indices) return
         val x = (spots[index] - petW() / 2).coerceIn(0f, maxX())
+        // A plan from before (a wander it was about to start) mustn't cut this jump short.
+        main.removeCallbacks(idle)
         jumpApp = index
         if (kotlin.math.abs(x - petX) < unit * 2) { petX = x; land(); return }
         facingRight = x > petX
         jumpFrom = petX
         jumpTo = x
-        jumpT = 0
+        jumpT = 0f
         val dist = kotlin.math.abs(x - petX) / unit
         jumpN = (10 + dist / (if (kind.flies) 2.2f else 3f)).toInt().coerceIn(10, 60)
         mood = Mood.JUMP
@@ -520,7 +543,7 @@ class PetView(context: Context) : View(context) {
         petX = jumpTo.takeIf { mood == Mood.JUMP } ?: petX
         onApp = jumpApp
         mood = Mood.PLAY
-        playT = 0
+        playT = 0f
         if (onApp >= 0) onPlay(onApp)
         if (kind.flies) puff()
         if (!ticking && Pixel.motion(context)) startTicking() else if (!Pixel.motion(context)) settle(Mood.SIT)
@@ -530,7 +553,7 @@ class PetView(context: Context) : View(context) {
     fun hop() {
         if (width == 0) return
         mood = Mood.HOP
-        hopT = 0
+        hopT = 0f
         startTicking()
     }
 
@@ -559,37 +582,45 @@ class PetView(context: Context) : View(context) {
         }
     }
 
-    private fun step() {
-        frame++
+    /** Move on by [k] ticks (fractional: one screen refresh is about a fifth of a tick at 120 Hz). */
+    private fun step(k: Float) {
+        frame += k
         val u = unit
         when (mood) {
             Mood.WALK -> {
                 val dx = target - petX
-                val s = speed * u
+                val s = speed * u * k
                 if (kotlin.math.abs(dx) <= s) {
                     petX = target
                     settle(Mood.SIT)
                 } else petX += if (dx > 0) s else -s
             }
             Mood.JUMP -> {
-                jumpT++
-                petX = jumpFrom + (jumpTo - jumpFrom) * (jumpT.toFloat() / jumpN)
+                jumpT = (jumpT + k).coerceAtMost(jumpN.toFloat())
+                petX = jumpFrom + (jumpTo - jumpFrom) * (jumpT / jumpN)
                 if (jumpT >= jumpN) land()
             }
-            Mood.HOP -> if (++hopT > 10) settle(if (night) Mood.SLEEP else Mood.SIT)
+            Mood.HOP -> {
+                hopT += k
+                if (hopT > 10) settle(if (night) Mood.SLEEP else Mood.SIT)
+            }
             Mood.PLAY -> {
-                playT++
-                if (kind.flies && playT == 14) puff()
+                val before = playT
+                playT += k
+                if (kind.flies && before < 14 && playT >= 14) puff()
                 if (playT >= PLAY_TICKS) settle(if (night) Mood.SLEEP else Mood.SIT)
             }
             else -> {}
         }
-        if (heartT >= 0 && ++heartT > 24) heartT = -1
+        if (heartT >= 0) {
+            heartT += k
+            if (heartT > 24) heartT = -1f
+        }
         if (flames.isNotEmpty()) {
             val it = flames.iterator()
             while (it.hasNext()) {
                 val f = it.next()
-                f[0] += f[2]; f[1] += f[3]; f[4] -= 1f
+                f[0] += f[2] * k; f[1] += f[3] * k; f[4] -= k
                 if (f[4] <= 0) it.remove()
             }
         }
@@ -599,9 +630,9 @@ class PetView(context: Context) : View(context) {
     private fun moving() = mood == Mood.WALK || mood == Mood.JUMP || mood == Mood.HOP || mood == Mood.PLAY
 
     private fun sprite(): Array<String> = when (mood) {
-        Mood.WALK -> if ((frame / 6) % 2 == 0) kind.moveA else kind.moveB
-        Mood.JUMP -> if (kind.flies) (if ((frame / 3) % 2 == 0) kind.moveA else kind.moveB) else kind.moveB
-        Mood.PLAY -> if ((playT / 5) % 2 == 0) kind.act else kind.sit
+        Mood.WALK -> if ((frame / 6).toInt() % 2 == 0) kind.moveA else kind.moveB
+        Mood.JUMP -> if (kind.flies) (if ((frame / 3).toInt() % 2 == 0) kind.moveA else kind.moveB) else kind.moveB
+        Mood.PLAY -> if ((playT / 5).toInt() % 2 == 0) kind.act else kind.sit
         Mood.SLEEP -> kind.sleep
         else -> kind.sit
     }
@@ -612,7 +643,7 @@ class PetView(context: Context) : View(context) {
         return when (mood) {
             Mood.HOP -> kotlin.math.sin(hopT / 10f * Math.PI).toFloat() * 6 * u
             Mood.JUMP -> {
-                val t = jumpT.toFloat() / jumpN
+                val t = jumpT / jumpN
                 val room = (height - kind.moveA.size * u - u * 2).coerceAtLeast(u * 4)
                 val peak = minOf(room, (if (kind.flies) 16 else 8) * u + kotlin.math.abs(jumpTo - jumpFrom) * 0.12f)
                 kotlin.math.sin(t * Math.PI).toFloat() * peak
@@ -681,7 +712,7 @@ class PetView(context: Context) : View(context) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) return onPet(e.x, e.y)
         if (e.actionMasked == MotionEvent.ACTION_UP) {
             if (mood == Mood.SLEEP) mood = Mood.SIT
-            heartT = 0
+            heartT = 0f
             if (mood != Mood.JUMP && mood != Mood.WALK) hop() else startTicking()
             onPat()
         }

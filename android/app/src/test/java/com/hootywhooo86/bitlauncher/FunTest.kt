@@ -304,7 +304,7 @@ class FunTest {
         for (k in Pets.ALL) assertTrue(k.name, all.any { it.equals(k.name, ignoreCase = true) })
         for (t in Toggles.SOUND_MASTER) assertTrue(t.title, all.any { it.equals(t.title, ignoreCase = true) })
         assertTrue(all.any { it.equals("TEST SOUND", ignoreCase = true) })
-        assertTrue(all.any { it.contains("ADD CHIMES", ignoreCase = true) })
+        assertTrue(all.any { it.contains("ADD ALL TO PHONE SOUNDS", ignoreCase = true) })
     }
 
     @Test
@@ -366,9 +366,11 @@ class FunTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
             assertEquals("done playing", PetView.Mood.SIT, pet.mood)
             // A notification for the last app: off it goes.
+            // (Resting a few seconds, it may already have wandered to a neighbour on its own.)
             pet.visit(4)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
-            assertEquals(listOf(1, 4), played)
+            assertEquals(k.key, 1, played.first())
+            assertEquals(k.key, 4, played.last())
         }
     }
 
@@ -410,5 +412,59 @@ class FunTest {
     @Test
     fun goldAndRainbowTrainsLookDifferent() {
         assertNotEquals(TrainArt.GOLD.toList(), TrainArt.RAINBOW.toList())
+    }
+
+    @Test
+    fun ringtonesAlarmsAndChimesShipAndCanBeAdded() {
+        for (t in Chimes.ALL) assertNotEquals("${t.res} is in the app", 0, Sounds.res(ctx, t.res))
+        assertEquals(3, Chimes.ALL.count { it.kind == Chimes.Kind.RINGTONE })
+        assertEquals(2, Chimes.ALL.count { it.kind == Chimes.Kind.ALARM })
+        assertEquals(4, Chimes.ALL.count { it.kind == Chimes.Kind.NOTIFICATION })
+        assertEquals("Ringtones/bitlauncher", Chimes.Kind.RINGTONE.folder)
+        assertEquals("Alarms/bitlauncher", Chimes.Kind.ALARM.folder)
+        // Whatever happens, one plain sentence comes back.
+        val said = Chimes.addToPhone(ctx)
+        assertTrue(said, said.endsWith("."))
+    }
+
+    @Test
+    fun handMadeLookCutsThePaletteAndOutlinesInTheIconsOwnColour() {
+        val s = IconCache.SIZE
+        // A gradient square: dozens of colours before.
+        val sprite = IntArray(s * s) { i ->
+            val x = i % s
+            val y = i / s
+            if (x in 4 until s - 4 && y in 4 until s - 4) android.graphics.Color.rgb(40 + x * 6, 80, 200 - y * 4) else 0
+        }
+        val out = IconStyles.render(sprite, "handmade", 0)
+        val body = out.filter { it != 0 }.toSet()
+        // 5 colours, each with a light and dark edge, plus outlines: still a small palette.
+        assertTrue("small palette (${body.size})", body.size <= 5 * 3 + 5)
+        // The outline is a dark blue-ish shade of what it wraps, not the flat grey.
+        val edge = out[3 * s + s / 2]
+        val hex = Integer.toHexString(edge)
+        assertNotEquals(hex, 0, edge)
+        assertNotEquals(hex, Pixel.SHADOW, edge)
+        assertTrue("dark $hex", maxOf(android.graphics.Color.red(edge), android.graphics.Color.green(edge), android.graphics.Color.blue(edge)) < 100)
+        // Different colours get different outlines: top-left corner vs bottom-right.
+        assertNotEquals(out[3 * s + 4], out[(s - 4) * s + s - 5])
+        assertTrue(IconStyles.ALL.any { it.first == "handmade" })
+    }
+
+    @Test
+    fun petPosesAreCachedAndDrawTheSameAsBefore() {
+        val kind = Pets.ALL.first()
+        val coat = kind.coats.first()
+        assertTrue("one bitmap per pose", Pets.pose(kind.sit, coat, true) === Pets.pose(kind.sit, coat, true))
+        val u = 4f
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        Pets.draw(Canvas(bmp), android.graphics.Paint(), kind.sit, coat, 10f, 190f, u)
+        val top = 190 - kind.sit.size * u.toInt()
+        for (r in kind.sit.indices) for (c in kind.sit[r].indices) {
+            val want = coat.ink(kind.sit[r][c])
+            if (want == 0) continue
+            val got = bmp.getPixel(10 + c * u.toInt() + 1, top + r * u.toInt() + 1)
+            assertEquals("pixel $r,$c", want, got)
+        }
     }
 }

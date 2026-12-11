@@ -27,12 +27,17 @@ import android.widget.RemoteViews
  * Bitter Searcher: one box that finds apps and everything else on the phone. Each source is
  * local and only reads what you've allowed; the web is only ever a link you tap.
  *
- * Answers, best first: sums and conversions, app shortcuts, contacts, your notifications, calendar
- * events, phone settings pages, bitlauncher settings, then the web, Play Store, Maps and YouTube.
+ * Answers, best first: a sum or conversion, then whatever what you typed plainly is (a web
+ * address opens, a number calls or texts, an email writes). Then the web search, contacts,
+ * YouTube, Maps and the Play Store. Then the phone itself: app shortcuts, notifications, calendar,
+ * files, settings. Optional live web suggestions come from your search engine as you type.
  */
 class BitterSearch(private val context: Context, private val done: () -> Unit) {
     private val prefs = Prefs(context)
     private fun say(s: String) = Pixel.say(context, s)
+
+    /** Suggestions arrived for what's typed now: show them. */
+    var onMore: (() -> Unit)? = null
 
     private fun start(intent: Intent, what: String) {
         try {
@@ -49,9 +54,22 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
         val out = mutableListOf<DrawerView.Answer>()
         Search.calculate(query)?.let { out += DrawerView.Answer("= $it", "Calculator  ·  tap to copy") { copy(it) } }
         Search.convert(query)?.let { out += DrawerView.Answer("= $it", "Conversion  ·  tap to copy") { copy(it.substringBefore(' ')) } }
+        out += direct(query)
+        val answered = out.firstOrNull()?.title?.startsWith("= ") == true
+        if (!answered) {
+            out += web(query)
+            out += suggestions(query).map { s -> webAnswer(s, "Suggestion") }
+        }
+        if (query.length >= 2) out += contacts(query)
+        if (!answered) {
+            out += DrawerView.Answer("\"$query\" on YouTube", "YouTube") {
+                val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", query)
+                if (yt.resolveActivity(context.packageManager) != null) start(yt, "YouTube")
+                else start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))), "YouTube")
+            }
+        }
         if (query.length >= 2) {
             out += shortcuts(query)
-            out += contacts(query)
             out += notifications(query)
             out += events(query)
             out += FileSearch.find(context, query, prefs.searchFiles).map { f ->
@@ -64,21 +82,41 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             start(Intent(page.action), "the ${page.label} settings")
         }
         out += launcherSettings(query)
-        // The web and friends come last, only once there's something to look for, and not for a sum.
-        val answered = out.firstOrNull()?.title?.startsWith("= ") == true
         if (query.length >= 2 && !answered) {
-            if (appMatches < 3) out += web(query)
-            out += DrawerView.Answer("Find \"$query\" in the Play Store", "Apps to install") {
-                start(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query))), "the Play Store")
-            }
-            out += DrawerView.Answer("Find \"$query\" on a map", "Maps") {
+            out += DrawerView.Answer("\"$query\" on a map", "Maps") {
                 start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))), "a map")
             }
-            out += DrawerView.Answer("Find \"$query\" on YouTube", "Videos") {
-                start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))), "YouTube")
+            out += DrawerView.Answer("\"$query\" in the Play Store", "Apps to install") {
+                start(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query))), "the Play Store")
+            }
+            out += DrawerView.Answer("\"$query\" on Wikipedia", "Wikipedia") {
+                start(Intent(Intent.ACTION_VIEW, Uri.parse("https://en.wikipedia.org/w/index.php?search=" + Uri.encode(query))), "Wikipedia")
             }
         }
         return out
+    }
+
+    /** What the text plainly is: a web address, a phone number, an email address. */
+    private fun direct(q: String): List<DrawerView.Answer> {
+        val out = mutableListOf<DrawerView.Answer>()
+        Search.webAddress(q)?.let { url ->
+            out += DrawerView.Answer("Open ${url.removePrefix("https://")}", "Website") { start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "that website") }
+        }
+        Search.phoneNumber(q)?.let { n ->
+            out += DrawerView.Answer("Call $n", "Phone") { start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n))), "the phone") }
+            out += DrawerView.Answer("Text $n", "Messages") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(n))), "messages") }
+        }
+        if (Search.isEmail(q)) out += DrawerView.Answer("Email $q", "Email") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$q")), "email") }
+        return out
+    }
+
+    /** Live suggestions: off unless chosen, since every letter goes to the search engine. */
+    private fun suggestions(q: String): List<String> {
+        if (!prefs.searchSuggest || q.length < 2 || q.length > 80) return emptyList()
+        val engine = if (prefs.searchEngine == "google") "google" else "duck"
+        Suggest.cached(engine, q)?.let { return it.filter { !it.equals(q, true) }.take(3) }
+        Suggest.fetch(engine, q) { onMore?.invoke() }
+        return emptyList()
     }
 
     private fun copy(text: String) {
@@ -206,8 +244,10 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             }
     }
 
-    /** Search the web with the chosen engine; Bit Browser if chosen and installed. */
-    private fun web(q: String): DrawerView.Answer {
+    private fun web(q: String): DrawerView.Answer = webAnswer(q, null)
+
+    /** Search the web for [q] with the chosen engine; Bit Browser if chosen and installed. */
+    private fun webAnswer(q: String, kind: String?): DrawerView.Answer {
         val bitBrowser = "com.pixelbrowser.app"
         val pm = context.packageManager
         val hasBit = try {
@@ -224,7 +264,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             engine == "duck" -> "DuckDuckGo"
             else -> "Web"
         }
-        return DrawerView.Answer("Search the web for \"$q\"", label) {
+        return DrawerView.Answer(if (kind == null) "Search \"$q\"" else q, if (kind == null) label else "$kind  ·  $label") {
             val url = Uri.parse(
                 if (engine == "google") "https://www.google.com/search?q=" + Uri.encode(q) else "https://duckduckgo.com/?q=" + Uri.encode(q),
             )
@@ -476,5 +516,48 @@ object FileSearch {
             }
         }
         return out
+    }
+}
+
+/** Live search suggestions, fetched off the main thread and kept briefly in memory. Nothing is saved. */
+object Suggest {
+    private val cache = object : LinkedHashMap<String, List<String>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 40
+    }
+    private val inFlight = HashSet<String>()
+    private val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    fun cached(engine: String, q: String): List<String>? = synchronized(cache) { cache["$engine|${q.lowercase()}"] }
+
+    fun fetch(engine: String, q: String, then: () -> Unit) {
+        val key = "$engine|${q.lowercase()}"
+        synchronized(cache) { if (key in cache || !inFlight.add(key)) return }
+        pool.execute {
+            val list = try {
+                val url = if (engine == "google") "https://suggestqueries.google.com/complete/search?client=firefox&q=" + Uri.encode(q)
+                    else "https://duckduckgo.com/ac/?type=list&q=" + Uri.encode(q)
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 2500
+                c.readTimeout = 2500
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                parse(body)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            synchronized(cache) {
+                inFlight.remove(key)
+                cache[key] = list
+            }
+            if (list.isNotEmpty()) main.post(then)
+        }
+    }
+
+    /** Both engines answer ["what you typed", ["suggestion", ...]]. */
+    fun parse(body: String): List<String> = try {
+        val arr = org.json.JSONArray(body).getJSONArray(1)
+        (0 until arr.length()).map { arr.getString(it) }.filter { it.isNotBlank() }.take(6)
+    } catch (e: Exception) {
+        emptyList()
     }
 }

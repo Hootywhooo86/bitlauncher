@@ -93,8 +93,10 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
             setOnEditorActionListener { _, action, event ->
                 val go = action == EditorInfo.IME_ACTION_GO || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (go) {
-                    val app = shown.firstOrNull()
-                    if (app != null) onOpenFirst?.invoke(app) else firstAnswer?.action?.invoke()
+                    // An app whose name starts with what you typed opens; anything else searches.
+                    val typed = searchable(search.text.toString().trim())
+                    val app = shown.firstOrNull()?.takeIf { typed.isNotEmpty() && searchable(it.label).startsWith(typed) }
+                    if (app != null) onOpenFirst?.invoke(app) else (firstAnswer?.action?.invoke() ?: shown.firstOrNull()?.let { onOpenFirst?.invoke(it) })
                 }
                 go
             }
@@ -165,6 +167,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     }
 
     fun refresh() = adapter.notifyDataSetChanged()
+
+    /** Run the search again (suggestions came in). */
+    fun requery() = filter()
 
     private fun filter() {
         val raw = search.text.toString().trim()

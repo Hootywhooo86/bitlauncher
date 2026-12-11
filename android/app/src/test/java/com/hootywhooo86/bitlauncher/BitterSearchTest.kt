@@ -34,12 +34,13 @@ class BitterSearchTest {
         assertEquals("= 42", titles("6*7").first())
         assertTrue(titles("5 km to mi").first().startsWith("= 3.1"))
         val t = titles("pizza")
-        assertTrue(t.contains("Search the web for \"pizza\""))
-        assertTrue(t.contains("Find \"pizza\" in the Play Store"))
-        assertTrue(t.contains("Find \"pizza\" on a map"))
-        assertTrue(t.contains("Find \"pizza\" on YouTube"))
-        // Lots of matching apps: the web stays out of the way, the rest still offered.
-        assertFalse(titles("pizza", apps = 5).contains("Search the web for \"pizza\""))
+        assertEquals("the web comes first", "Search \"pizza\"", t.first())
+        assertTrue(t.contains("\"pizza\" in the Play Store"))
+        assertTrue(t.contains("\"pizza\" on a map"))
+        assertTrue(t.contains("\"pizza\" on YouTube"))
+        assertTrue("YouTube comes before the long tail", t.indexOf("\"pizza\" on YouTube") < t.indexOf("\"pizza\" on a map"))
+        // Even with matching apps the web is still offered: Enter only opens an app whose name starts with it.
+        assertTrue(titles("pizza", apps = 5).contains("Search \"pizza\""))
         assertTrue(titles("").isEmpty())
     }
 
@@ -98,6 +99,32 @@ class BitterSearchTest {
             root.draw(android.graphics.Canvas(b))
             File(dir, "bitter-searcher.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    @Test
+    fun knowsAddressesNumbersAndEmails() {
+        assertEquals("https://nytimes.com", Search.webAddress("nytimes.com"))
+        assertEquals("https://x.dev/a", Search.webAddress("https://x.dev/a"))
+        assertEquals(null, Search.webAddress("pizza near me"))
+        assertEquals(null, Search.webAddress("version.2"))
+        assertEquals("Open nytimes.com", titles("nytimes.com").first())
+        assertEquals("555 123 4567", Search.phoneNumber("555 123 4567"))
+        assertEquals(null, Search.phoneNumber("pizza"))
+        assertTrue(titles("555 123 4567").containsAll(listOf("Call 555 123 4567", "Text 555 123 4567")))
+        assertTrue(Search.isEmail("sam@example.com"))
+        assertFalse(Search.isEmail("sam@"))
+        assertEquals("Email sam@example.com", titles("sam@example.com").first())
+        // A sum is an answer, not something to search for.
+        assertFalse(titles("6*7").any { it.startsWith("Search ") })
+    }
+
+    @Test
+    fun readsSuggestionsFromEitherEngine() {
+        assertEquals(listOf("pizza hut", "pizza near me"), Suggest.parse("[\"pizza\",[\"pizza hut\",\"pizza near me\"]]"))
+        assertEquals(listOf("cats"), Suggest.parse("[\"cat\",[\"cats\",\"\"],[],{}]"))
+        assertTrue(Suggest.parse("not json").isEmpty())
+        // Off by default: nothing you type goes anywhere until you turn suggestions on.
+        assertFalse(Prefs(ctx).searchSuggest)
     }
 }
 
