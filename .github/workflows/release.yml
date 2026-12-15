@@ -55,7 +55,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+
+      # Gradle's downloads, kept between releases. The key changes with every version bump, so
+      # restore-keys brings back the last one: a release only fetches what's new, and a busy
+      # Maven Central (HTTP 429) can't stop it.
+      - uses: actions/cache@v4
+        if: steps.v.outputs.skip != 'true'
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/transforms-4
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-
 
       # Robolectric downloads a big Android jar from Maven Central for the tests. Keep it between
       # runs, so a busy Maven Central (HTTP 429) can't stop a release.
@@ -69,8 +81,13 @@ jobs:
       - name: Tests
         if: steps.v.outputs.skip != 'true'
         working-directory: android
-        # One retry, only for downloads that failed; a real test failure fails both times.
-        run: ./gradlew testDebugUnitTest || { echo "Retrying once in 60s (network)"; sleep 60; ./gradlew testDebugUnitTest; }
+        # Retries are for downloads that failed (Maven Central rate limits); a real test failure fails every time.
+        run: |
+          for wait in 60 120 0; do
+            ./gradlew testDebugUnitTest && exit 0
+            [ "$wait" = 0 ] && exit 1
+            echo "Retrying in ${wait}s (network)"; sleep "$wait"
+          done
 
       - name: Decode signing key
         if: steps.v.outputs.skip != 'true'
