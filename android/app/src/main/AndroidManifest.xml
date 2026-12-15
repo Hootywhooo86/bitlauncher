@@ -4,10 +4,6 @@
     <!-- Swipe down on home opens the notification shade. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- The pixel status bar: wifi, Bluetooth on or off, and (only if you allow it) 5G / LTE. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Only for pixel pop-ups "Everywhere", and only once you allow "Display over other apps". -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Only if you turn on "On the phone's lock screen too": sets the lock screen wallpaper. -->

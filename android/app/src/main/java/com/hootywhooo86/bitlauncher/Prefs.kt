@@ -240,15 +240,6 @@ class Prefs(context: Context) {
         get() = sp.getString("hapticStyle", Haptics.OFF)!!
         set(v) = sp.edit().putString("hapticStyle", v).apply()
 
-    /** The pixel status bar's look on home, or [StatusBarLooks.OFF] for Android's own. */
-    var statusBar: String
-        get() = sp.getString("statusBar", "plain")!!
-        set(v) = sp.edit().putString("statusBar", v).apply()
-
-    var statusPercent: Boolean
-        get() = sp.getBoolean("statusPercent", true)
-        set(v) = sp.edit().putBoolean("statusPercent", v).apply()
-
     var searchSuggest: Boolean
         get() = sp.getBoolean("searchSuggest", false)
         set(v) = sp.edit().putBoolean("searchSuggest", v).apply()
@@ -457,8 +448,6 @@ class Prefs(context: Context) {
         .put("searchSuggest", searchSuggest)
         .put("startupAnim", startupAnim)
         .put("hapticStyle", hapticStyle)
-        .put("statusBar", statusBar)
-        .put("statusPercent", statusPercent)
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
         .put("iconMotion", iconMotion)
@@ -521,8 +510,6 @@ class Prefs(context: Context) {
         searchSuggest = o.optBoolean("searchSuggest", searchSuggest)
         startupAnim = o.optString("startupAnim", startupAnim)
         hapticStyle = o.optString("hapticStyle", hapticStyle)
-        statusBar = o.optString("statusBar", statusBar)
-        statusPercent = o.optBoolean("statusPercent", statusPercent)
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
         iconMotion = o.optString("iconMotion", iconMotion)

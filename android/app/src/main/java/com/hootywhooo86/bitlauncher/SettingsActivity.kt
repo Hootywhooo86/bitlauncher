@@ -319,7 +319,6 @@ class SettingsActivity : Activity() {
         }
         body.addView(choice("OFF", prefs.startupAnim == Startup.OFF) { changed { prefs.startupAnim = Startup.OFF } }.full())
 
-        statusBarSection(accent)
     }
 
     private fun searchPage(accent: Int) {
@@ -965,27 +964,6 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** bitlauncher's own pixel status bar on home, in one of eight looks. */
-    private fun statusBarSection(accent: Int) {
-        section("STATUS BAR")
-        body.addView(note("A pixel status bar on your home screen: time, apps with notifications, do not disturb, Bluetooth, signal, wifi and battery. Tap it to open notifications. Inside other apps Android draws its own; a launcher can't change that."))
-        for (l in StatusBarLooks.ALL) {
-            body.addView(choice(l.name.uppercase(), prefs.statusBar == l.key) { changed { prefs.statusBar = l.key } }.full())
-            body.addView(note(l.about))
-        }
-        body.addView(choice("ANDROID'S OWN", prefs.statusBar == StatusBarLooks.OFF) { changed { prefs.statusBar = StatusBarLooks.OFF } }.full())
-        if (prefs.statusBar != StatusBarLooks.OFF) {
-            toggleRow("Battery percent", null, prefs.statusPercent) { v -> changed { prefs.statusPercent = v } }
-            if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                body.addView(note("To show 5G, LTE and so on next to the signal, Android asks you first on some phones. It's read on this phone only."))
-                body.addView(Pixel.button(this, "SHOW NETWORK TYPE", accent) {
-                    requestPermissions(arrayOf(android.Manifest.permission.READ_PHONE_STATE), REQ_PHONE)
-                }.full())
-            }
-            if (!NotificationHub.connected) body.addView(note("App icons for notifications need notification access, in LOCK & NOTIFICATIONS."))
-        }
-    }
-
     private fun trophiesSection() {
         section("TROPHIES")
         val got = prefs.trophies
@@ -1278,11 +1256,6 @@ class SettingsActivity : Activity() {
             if (FileSearch.allowed(this)) changed { prefs.searchFiles = true } else Pixel.say(this, "Files stay out of search: bitlauncher wasn't allowed to see them.")
             return
         }
-        if (requestCode == REQ_PHONE) {
-            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) changed {}
-            else Pixel.say(this, "The network type stays hidden: bitlauncher wasn't allowed to read it.")
-            return
-        }
         if (requestCode == REQ_LOCATION) {
             if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) changed { prefs.weather = true }
             else Pixel.say(this, "Weather stays off: bitlauncher wasn't allowed a rough location.")
@@ -1301,7 +1274,6 @@ class SettingsActivity : Activity() {
         private const val REQ_HOME = 21
         private const val REQ_BACKUP = 22
         private const val REQ_RESTORE = 23
-        private const val REQ_PHONE = 26
 
         /** Open Settings on one page, by its title. */
         const val EXTRA_PAGE = "page"

@@ -52,64 +52,6 @@ class Release31Test {
     }
 
     @Test
-    fun eightStatusBarLooks() {
-        assertEquals(8, StatusBarLooks.ALL.size)
-        assertEquals(8, StatusBarLooks.ALL.map { it.key }.toSet().size)
-        assertNull(StatusBarLooks.look(StatusBarLooks.OFF))
-        assertEquals(4, StatusBarLooks.wifiLevel(-50))
-        assertEquals(0, StatusBarLooks.wifiLevel(-95))
-        assertEquals(0, StatusBarLooks.halfHearts(0))
-        assertEquals(1, StatusBarLooks.halfHearts(2)) // any charge shows half a heart
-        assertEquals(6, StatusBarLooks.halfHearts(100))
-        assertEquals("5G", StatusBarLooks.networkLabel(android.telephony.TelephonyManager.NETWORK_TYPE_NR))
-        assertEquals("5G", StatusBarLooks.networkLabel(android.telephony.TelephonyManager.NETWORK_TYPE_LTE, android.telephony.TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA))
-        assertEquals("LTE", StatusBarLooks.networkLabel(android.telephony.TelephonyManager.NETWORK_TYPE_LTE))
-        assertEquals("", StatusBarLooks.networkLabel(android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN))
-        // Sprites are rectangles.
-        for (s in listOf(StatusBarLooks.WIFI, StatusBarLooks.CELL, StatusBarLooks.BLUETOOTH, StatusBarLooks.DND, StatusBarLooks.PLANE, StatusBarLooks.BOLT, StatusBarLooks.HEART))
-            assertEquals(1, s.map { it.length }.toSet().size)
-    }
-
-    @Test
-    fun everyLookDrawsAndTheSheetIsSaved() {
-        val w = 1080
-        val h = 84
-        val sheet = Bitmap.createBitmap(w, (h + 12) * StatusBarLooks.ALL.size, Bitmap.Config.ARGB_8888)
-        val c = Canvas(sheet)
-        c.drawColor(0xFF3A5A8C.toInt())
-        StatusBarLooks.ALL.forEachIndexed { i, look ->
-            val v = StatusBarView(ctx, IconCache(ctx)) {}
-            v.look = look
-            v.show(battery = if (i % 2 == 0) 72 else 12, charging = i == 2, wifi = 3, cell = 2, net = "5G", bluetooth = true, dnd = i % 3 == 0)
-            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-            v.layout(0, 0, w, h)
-            val one = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            v.draw(Canvas(one))
-            // Something was drawn on the right (battery and friends) and the left (the time).
-            fun inked(x0: Int, x1: Int) = (x0 until x1 step 2).any { x -> (0 until h step 2).any { y -> one.getPixel(x, y) ushr 24 != 0 } }
-            assertTrue(look.name, inked(w - 300, w))
-            assertTrue(look.name, inked(0, 200))
-            c.drawBitmap(one, 0f, (i * (h + 12)).toFloat(), null)
-        }
-        System.getenv("SHOT_DIR")?.let { dir -> File(dir, "status-bars.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-    }
-
-    @Test
-    fun homeGetsThePixelStatusBarAndItCanBeTurnedOff() {
-        val prefs = Prefs(ctx)
-        prefs.statusBar = "rpg"
-        val home = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        fun find(v: View): StatusBarView? = (v as? StatusBarView) ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        assertNotNull(find(home.window.decorView))
-        prefs.statusBar = StatusBarLooks.OFF
-        prefs.touch()
-        val off = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(find(off.window.decorView)?.visibility != View.VISIBLE)
-    }
-
-    @Test
     fun settingsIsAMenuOfPages() {
         val menu = texts(settings().window.decorView)
         for (p in listOf("HOME SCREEN", "LOOK", "DRAWER & SEARCH", "SCENE, PET & WEATHER", "SOUNDS & HAPTICS", "ALL SWITCHES", "LOCK & NOTIFICATIONS", "ACCOUNT & BACKUP"))
@@ -120,9 +62,6 @@ class Release31Test {
         assertTrue("HAPTICS" in sound)
         for (h in Haptics.ALL) assertTrue(h.name, h.name.uppercase() in sound)
         assertTrue("< SETTINGS" in sound)
-        val look = texts(settings("LOOK").window.decorView)
-        assertTrue("STATUS BAR" in look)
-        for (l in StatusBarLooks.ALL) assertTrue(l.name, l.name.uppercase() in look)
     }
 
     @Test
