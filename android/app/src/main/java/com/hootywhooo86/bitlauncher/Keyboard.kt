@@ -44,7 +44,8 @@ class Key(val kind: KeyKind, val text: String = "", val w: Float = 1f, val alts:
 }
 
 /** A row of keys; [inset] is empty room at each end, in key widths, and [h] its height in rows. */
-class KeyRow(val keys: List<Key>, val h: Float = 1f, val inset: Float = 0f)
+/** [splitAt]: when the keys split, the first this-many go on the left half and the rest on the right. */
+class KeyRow(val keys: List<Key>, val h: Float = 1f, val inset: Float = 0f, val splitAt: Int = 0)
 
 object KeyLayouts {
     enum class Field { TEXT, EMAIL, URL, NUMBER, PHONE }
@@ -119,9 +120,22 @@ object KeyLayouts {
         return KeyRow(keys)
     }
 
-    /** Every row for a mode, top to bottom. [globe] adds the switch-keyboard key. */
-    fun rows(mode: Mode, field: Field, globe: Boolean): List<KeyRow> = when (mode) {
-        Mode.LETTERS -> listOf(
+    /**
+     * The letters split like Gboard's on a Fold: five keys a side, with G and V on both halves so
+     * either thumb reaches them.
+     */
+    private fun lettersSplit(field: Field, globe: Boolean) = listOf(
+        toolbar,
+        KeyRow(chars("1234567890"), h = 0.86f, splitAt = 5),
+        KeyRow(chars("qwertyuiop"), splitAt = 5),
+        KeyRow(chars("asdfgghjkl"), splitAt = 5),
+        KeyRow(listOf(Key(KeyKind.SHIFT, w = 1.5f)) + chars("zxcvvbnm") + Key(KeyKind.BACK, w = 1.5f), splitAt = 5),
+        bottom(field, Key(KeyKind.SYM, "?123", w = 1.5f), globe),
+    )
+
+    /** Every row for a mode, top to bottom. [globe] adds the switch-keyboard key; [repeat] the split letters with G and V twice. */
+    fun rows(mode: Mode, field: Field, globe: Boolean, repeat: Boolean = false): List<KeyRow> = when (mode) {
+        Mode.LETTERS -> if (repeat) lettersSplit(field, globe) else listOf(
             toolbar, digits,
             KeyRow(chars("qwertyuiop")),
             KeyRow(chars("asdfghjkl"), inset = 0.5f),
@@ -882,6 +896,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private var trail = true
     private var colours: IntArray? = null
     private var split = "auto"
+    private var splitRepeat = true
     private var clipboard = true
     private var pixelEmoji = true
     /** The emoji tab showing, and how far down its grid (or the clipboard list) is scrolled. */
@@ -949,7 +964,12 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         clipboard = p.kbClipboard
         pixelEmoji = p.kbPixelEmoji
         recent = p.kbEmojiRecent
-        gifKey = p.kbGifKey.trim()
+        val provider = Gifs.Provider.of(p.kbGifProvider)
+        val newKey = (if (provider == Gifs.Provider.KLIPY) p.kbKlipyKey else p.kbGifKey).trim()
+        gifProvider = provider
+        gifKey = newKey
+        if (provider == Gifs.Provider.KLIPY) klipyCustomer = p.kbKlipyCustomer
+        splitRepeat = p.kbSplitRepeat
         hapticStyle = Haptics.style(if (haptic == "match") p.hapticStyle else haptic)
         motion = p.animations && android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
@@ -1000,7 +1020,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (before != typist.shift) invalidate()
     }
 
-    private fun rows() = KeyLayouts.rows(typist.mode, typist.field, globe)
+    private fun rows() = KeyLayouts.rows(typist.mode, typist.field, globe, splitRepeat && typist.mode == KeyLayouts.Mode.LETTERS && splitNow())
 
     private fun rowHeight() = Pixel.dpi(context, when (height) { 0 -> 44; 2 -> 58; else -> 51 })
 
@@ -1023,7 +1043,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     /** Where every key goes. Rebuilt when the page, size or box changes. */
     private fun layoutKeys() {
         val splitting = splitNow()
-        val sig = "${typist.mode}|${typist.field}|$globe|$width|$height|$paddingBottom|$splitting"
+        val sig = "${typist.mode}|${typist.field}|$globe|$width|$height|$paddingBottom|$splitting|$splitRepeat"
         if (sig == builtFor) return
         builtFor = sig
         val out = mutableListOf<Placed>()
@@ -1035,8 +1055,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         var top = Pixel.dpi(context, 4).toFloat()
         val unit = boardW / 10f
         // Split: each half of a row keeps its shape, with a gap down the middle for your thumbs.
-        val gap = boardW * 0.2f
-        val half = (boardW - gap) / 2f
+        // Halves stop growing at a thumb's reach; on a wide screen the gap takes the rest.
+        val half = minOf((boardW * 0.8f) / 2f, Pixel.dpi(context, 330).toFloat())
+        val gap = boardW - half * 2
         for (row in rows()) {
             val rh = row.h * rowHeight()
             val starts = FloatArray(row.keys.size)
@@ -1044,7 +1065,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             row.keys.forEachIndexed { i, k -> starts[i] = u; u += k.w }
             val splitRow = splitting && row.keys.size > 1 && row.keys.none { it.kind == KeyKind.SUGGEST }
             fun spans(i: Int) = row.keys[i].kind == KeyKind.SPACE && starts[i] < 5f && starts[i] + row.keys[i].w > 5f
-            fun onLeft(i: Int) = starts[i] + row.keys[i].w / 2 <= 5.001f
+            fun onLeft(i: Int) = if (splitting && row.splitAt > 0) i < row.splitAt else starts[i] + row.keys[i].w / 2 <= 5.001f
             var leftEnd = 5f
             var rightStart = 5f
             if (splitRow) for (i in row.keys.indices) when {
@@ -1052,8 +1073,13 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 onLeft(i) -> leftEnd = maxOf(leftEnd, starts[i] + row.keys[i].w)
                 else -> rightStart = minOf(rightStart, starts[i])
             }
+            // Rows with set halves (G and V twice) fill each half with their own keys.
+            val cut = if (splitRow && row.splitAt > 0) row.splitAt else 0
+            val rowEnd = u
+            if (cut > 0) { leftEnd = starts[cut]; rightStart = starts[cut] }
+            val rightW = if (cut > 0) rowEnd - rightStart else 10f - rightStart
             fun mapL(v: Float) = left0 + v / leftEnd * half
-            fun mapR(v: Float) = left0 + half + gap + (v - rightStart) / (10f - rightStart) * half
+            fun mapR(v: Float) = left0 + half + gap + (v - rightStart) / rightW * half
             row.keys.forEachIndexed { i, k ->
                 val a = starts[i]
                 val e = a + k.w
@@ -1200,7 +1226,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         while (shown.isNotEmpty() && text.measureText(shown) > r.width() - rowHeight() * 1.3f) shown = shown.drop(1)
         if (q.isEmpty()) {
             text.color = withAlpha(pal.text, 130)
-            canvas.drawText("Search GIPHY", x + b * 3, r.centerY() + text.textSize * 0.36f, text)
+            canvas.drawText(gifProvider.placeholder, x + b * 3, r.centerY() + text.textSize * 0.36f, text)
         } else {
             text.color = pal.text
             canvas.drawText(shown, x, r.centerY() + text.textSize * 0.36f, text)
@@ -1701,6 +1727,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     // ------------------------------------------------------------------ GIFs
 
     private var gifKey = ""
+    internal var gifProvider = Gifs.Provider.GIPHY
+    private var klipyCustomer = ""
+    /** Which service and key the GIFs on show came from, so a change starts afresh. */
+    private var gifsFrom = ""
     private var gifs: List<Gifs.Gif> = emptyList()
     /** A sentence shown instead of GIFs: no key, no connection, nothing found. */
     private var gifNote: String? = null
@@ -1720,7 +1750,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         typist.mode = KeyLayouts.Mode.GIFS
         scroll = 0f
         requestLayout()
-        if (gifKey.isEmpty()) gifNote = "GIFs need a GIPHY key. Tap here to add it in keyboard settings."
+        val from = "${gifProvider.key}|$gifKey"
+        if (from != gifsFrom) { gifsFrom = from; gifs = emptyList(); gifPics.clear(); gifPending.clear(); gifNote = null; gifQuery = "" }
+        if (gifKey.isEmpty()) gifNote = "GIFs need a ${gifProvider.label} key. Tap here to add it in keyboard settings."
         else if (gifs.isEmpty() && !gifLoading) loadGifs(gifQuery)
     }
 
@@ -1734,10 +1766,12 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         scroll = 0f
         invalidate()
         val key = gifKey
+        val provider = gifProvider
+        val customer = klipyCustomer
         val query = gifQuery
         gifPool.execute {
             val (list, note) = try {
-                Gifs.search(key, query).let { it to (if (it.isEmpty()) "No GIFs found for \u201C$query\u201D." else null) }
+                Gifs.search(provider, key, query, customer).let { it to (if (it.isEmpty()) "No GIFs found for \u201C$query\u201D." else null) }
             } catch (e: Gifs.GifError) {
                 emptyList<Gifs.Gif>() to e.message
             } catch (e: Exception) {
@@ -1811,9 +1845,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             canvas.restore()
         }
         canvas.restore()
-        // GIPHY asks for its name on anything using its search.
+        // Both services ask for their name on anything using their search.
         text.textSize = rowHeight() * 0.18f
-        val label = "POWERED BY GIPHY"
+        val label = gifProvider.credit
         val lw = text.measureText(label) + b * 6
         paint.color = withAlpha(pal.bg, 220)
         canvas.drawRect(r.right - lw - b * 2, r.bottom - rowHeight() * 0.3f, r.right - b * 2, r.bottom, paint)
@@ -1885,6 +1919,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         for (l in lines) { canvas.drawText(l, r.centerX(), y, text); y += lh }
     }
 
+    private fun nearPath(path: List<Pair<Float, Float>>, c: Pair<Float, Float>) =
+        path.minOf { kotlin.math.hypot(it.first - c.first, it.second - c.second) }
+
     /** Turn a finished swipe into words: where each letter key sits, then the word list does the rest. */
     private fun swipeWord(p: Press) {
         val list = typist.words ?: return
@@ -1893,7 +1930,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         for (pl in placed) {
             val t = pl.key.text
             if (pl.key.kind == KeyKind.CHAR && t.length == 1 && t[0] in 'a'..'z') {
-                keys[t[0]] = pl.draw.centerX() to pl.draw.centerY()
+                val here = pl.draw.centerX() to pl.draw.centerY()
+                // Split keys show G and V twice: use whichever copy the finger went nearer.
+                val had = keys[t[0]]
+                if (had == null || nearPath(p.path, here) < nearPath(p.path, had)) keys[t[0]] = here
                 unit = pl.hit.width()
             }
         }
@@ -1944,6 +1984,12 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         layoutKeys()
         val p = placed.firstOrNull { it.key.kind == kind && (text == null || it.key.text == text) } ?: return null
         return p.draw.centerX() to p.draw.centerY()
+    }
+
+    /** For tests: the middle of every key that does [kind] and types [text]. */
+    internal fun centresOf(kind: KeyKind, text: String): List<Pair<Float, Float>> {
+        layoutKeys()
+        return placed.filter { it.key.kind == kind && it.key.text == text }.map { it.draw.centerX() to it.draw.centerY() }
     }
 
     /** For tests: the keys on show, by what they type or do. */

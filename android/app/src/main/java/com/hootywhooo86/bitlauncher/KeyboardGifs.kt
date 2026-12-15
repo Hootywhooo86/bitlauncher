@@ -18,28 +18,54 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * GIF search for the keyboard, through GIPHY with your own key. The only part of the keyboard
- * that goes online, and only while the GIF page is open: your search words go to GIPHY.
+ * GIF search for the keyboard, through GIPHY or KLIPY with your own key. The only part of the
+ * keyboard that goes online, and only while the GIF page is open: your search words go to the
+ * service you picked.
  */
 object Gifs {
+    enum class Provider(val key: String, val label: String, val placeholder: String, val credit: String) {
+        GIPHY("giphy", "GIPHY", "Search GIPHY", "POWERED BY GIPHY"),
+        // KLIPY asks for "Search KLIPY" as the search box's placeholder.
+        KLIPY("klipy", "KLIPY", "Search KLIPY", "POWERED BY KLIPY");
+
+        companion object {
+            fun of(key: String) = values().firstOrNull { it.key == key } ?: GIPHY
+        }
+    }
+
     class Gif(val id: String, val preview: String, val still: String, val full: String, val page: String, val w: Int, val h: Int)
 
     const val LIMIT = 40
 
-    /** Trending when [query] is blank. Throws with a sentence to show if it can't. */
-    fun search(key: String, query: String, offset: Int = 0): List<Gif> {
+    /**
+     * Trending when [query] is blank. Throws with a sentence to show if it can't. [customer] is
+     * KLIPY's per-install id: a random code made on this phone, nothing about you.
+     */
+    fun search(provider: Provider, key: String, query: String, customer: String = ""): List<Gif> {
         val q = query.trim()
-        val url = if (q.isEmpty()) "https://api.giphy.com/v1/gifs/trending?api_key=${enc(key)}&limit=$LIMIT&offset=$offset&rating=pg-13"
-        else "https://api.giphy.com/v1/gifs/search?api_key=${enc(key)}&q=${enc(q)}&limit=$LIMIT&offset=$offset&rating=pg-13&lang=en"
+        val url = when (provider) {
+            Provider.GIPHY ->
+                if (q.isEmpty()) "https://api.giphy.com/v1/gifs/trending?api_key=${enc(key)}&limit=$LIMIT&rating=pg-13"
+                else "https://api.giphy.com/v1/gifs/search?api_key=${enc(key)}&q=${enc(q)}&limit=$LIMIT&rating=pg-13&lang=en"
+            Provider.KLIPY -> {
+                val base = "https://api.klipy.com/api/v1/${enc(key)}/gifs"
+                val common = "per_page=$LIMIT&page=1&content_filter=medium&format_filter=gif" + (if (customer.isNotEmpty()) "&customer_id=${enc(customer)}" else "")
+                if (q.isEmpty()) "$base/trending?$common" else "$base/search?q=${enc(q)}&$common"
+            }
+        }
+        val name = provider.label
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 10000
         try {
             when (val code = c.responseCode) {
-                200 -> return parse(c.inputStream.bufferedReader().readText())
-                401, 403 -> throw GifError("GIPHY didn't accept the key. Check it in keyboard settings.")
-                429 -> throw GifError("GIPHY says too many searches on this key for now. Try again later.")
-                else -> throw GifError("GIPHY answered with an error ($code). Try again later.")
+                200 -> {
+                    val body = c.inputStream.bufferedReader().readText()
+                    return if (provider == Provider.KLIPY) parseKlipy(body) else parse(body)
+                }
+                401, 403, 404 -> throw GifError("$name didn't accept the key. Check it in keyboard settings.")
+                429 -> throw GifError("$name says too many searches on this key for now. Try again later.")
+                else -> throw GifError("$name answered with an error ($code). Try again later.")
             }
         } finally {
             c.disconnect()
@@ -65,6 +91,48 @@ object Gifs {
                 full.optString("url"), g.optString("url").ifEmpty { full.optString("url") },
                 preview.optString("width").toIntOrNull() ?: 100, preview.optString("height").toIntOrNull() ?: 100,
             )
+        }
+        return out
+    }
+
+    /**
+     * KLIPY's answer. Its own API lists items under data.data, each with "file" holding sizes
+     * (hd, md, sm, xs) and formats (gif, webp, ...); its Tenor-style answers use "results" with
+     * "media_formats". Both are read, so either works.
+     */
+    fun parseKlipy(json: String): List<Gif> {
+        val root = JSONObject(json)
+        val data = root.opt("data")
+        val items = when {
+            data is JSONObject -> data.optJSONArray("data") ?: data.optJSONArray("items") ?: data.optJSONArray("results")
+            data is org.json.JSONArray -> data
+            else -> root.optJSONArray("results")
+        } ?: return emptyList()
+        val out = ArrayList<Gif>()
+        for (i in 0 until items.length()) {
+            val g = items.optJSONObject(i) ?: continue
+            // Only GIFs: KLIPY also has stickers, clips and ads in some lists.
+            val type = g.optString("type")
+            if (type.isNotEmpty() && type != "gif") continue
+            val id = g.optString("id").ifEmpty { g.optString("slug") }
+            val file = g.optJSONObject("file")
+            val formats = g.optJSONObject("media_formats")
+            fun native(vararg sizes: String): JSONObject? = file?.let { f ->
+                sizes.firstNotNullOfOrNull { s -> f.optJSONObject(s)?.optJSONObject("gif")?.takeIf { it.optString("url").isNotEmpty() } }
+            }
+            fun tenor(vararg names: String): JSONObject? = formats?.let { m ->
+                names.firstNotNullOfOrNull { n -> m.optJSONObject(n)?.takeIf { it.optString("url").isNotEmpty() } }
+            }
+            val preview = native("sm", "xs", "md", "hd") ?: tenor("tinygif", "nanogif", "gif") ?: continue
+            val full = native("md", "hd", "sm") ?: tenor("gif", "mediumgif", "tinygif") ?: preview
+            val still = file?.optJSONObject("sm")?.optJSONObject("jpg") ?: tenor("gifpreview", "tinygifpreview")
+            fun size(o: JSONObject, i: Int): Int = o.optJSONArray("dims")?.optInt(i) ?: o.optInt(if (i == 0) "width" else "height", 100)
+            val slug = g.optString("slug")
+            val page = g.optString("itemurl").ifEmpty { g.optString("url") }.ifEmpty {
+                if (slug.isNotEmpty()) "https://klipy.com/gifs/$slug" else full.optString("url")
+            }
+            out += Gif(id.ifEmpty { "k$i" }, preview.optString("url"), still?.optString("url") ?: preview.optString("url"),
+                full.optString("url"), page, size(preview, 0), size(preview, 1))
         }
         return out
     }

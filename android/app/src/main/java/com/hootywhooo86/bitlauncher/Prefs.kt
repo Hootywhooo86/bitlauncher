@@ -6,7 +6,26 @@ import org.json.JSONObject
 
 /** User settings. Small and flat, so a backup is one JSON object. */
 class Prefs(context: Context) {
+    companion object {
+        const val PRIVATE_FILE = "keyboardPrivate"
+        val PRIVATE_KEYS = listOf("kbLearned", "kbPairs", "kbGifKey", "kbKlipyKey", "kbKlipyCustomer")
+    }
+
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    /**
+     * What you typed and your own keys live in their own file, which Android's cloud backup is
+     * told to skip (res/xml/backup_rules.xml and data_extraction_rules.xml).
+     */
+    private val mine = context.getSharedPreferences(PRIVATE_FILE, Context.MODE_PRIVATE).also { m ->
+        // Older versions kept these in the main settings file: move them across once.
+        val moving = PRIVATE_KEYS.filter { sp.contains(it) }
+        if (moving.isNotEmpty()) {
+            val e = m.edit()
+            for (k in moving) if (!m.contains(k)) e.putString(k, sp.getString(k, ""))
+            e.apply()
+            sp.edit().apply { moving.forEach { remove(it) } }.apply()
+        }
+    }
 
     var grid: GridSize
         get() = GridSize.fromKey(sp.getString("grid", null))
@@ -285,16 +304,31 @@ class Prefs(context: Context) {
     /** Word pairs you've typed ("see you"), with counts. Phone only, left out of backups like [kbLearned]. */
     var kbPairs: Map<String, Int>
         get() = try {
-            val o = org.json.JSONObject(sp.getString("kbPairs", "{}")!!)
+            val o = org.json.JSONObject(mine.getString("kbPairs", "{}")!!)
             o.keys().asSequence().associateWith { o.optInt(it, 1) }
         } catch (e: Exception) {
             emptyMap()
         }
-        set(v) = sp.edit().putString("kbPairs", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+        set(v) = mine.edit().putString("kbPairs", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+    /** Which GIF service the GIF page uses: "giphy" or "klipy". */
+    var kbGifProvider: String
+        get() = sp.getString("kbGifProvider", "giphy") ?: "giphy"
+        set(v) = sp.edit().putString("kbGifProvider", v).apply()
+    /** Your KLIPY key. Phone only, out of backups, like the GIPHY one. */
+    var kbKlipyKey: String
+        get() = mine.getString("kbKlipyKey", "") ?: ""
+        set(v) = mine.edit().putString("kbKlipyKey", v.trim()).apply()
+    /** A random code KLIPY uses to tell one install from another. Made here; says nothing about you. */
+    val kbKlipyCustomer: String
+        get() = mine.getString("kbKlipyCustomer", null) ?: java.util.UUID.randomUUID().toString().also { mine.edit().putString("kbKlipyCustomer", it).apply() }
+    /** Split keys repeat G and V on both halves, like Gboard's split layout. */
+    var kbSplitRepeat: Boolean
+        get() = sp.getBoolean("kbSplitRepeat", true)
+        set(v) = sp.edit().putBoolean("kbSplitRepeat", v).apply()
     /** Your GIPHY key for the GIF page. Stays on the phone and out of backups: it's yours. */
     var kbGifKey: String
-        get() = sp.getString("kbGifKey", "") ?: ""
-        set(v) = sp.edit().putString("kbGifKey", v.trim()).apply()
+        get() = mine.getString("kbGifKey", "") ?: ""
+        set(v) = mine.edit().putString("kbGifKey", v.trim()).apply()
     var kbClipboard: Boolean
         get() = sp.getBoolean("kbClipboard", true)
         set(v) = sp.edit().putBoolean("kbClipboard", v).apply()
@@ -318,12 +352,12 @@ class Prefs(context: Context) {
      */
     var kbLearned: Map<String, Int>
         get() = try {
-            val o = org.json.JSONObject(sp.getString("kbLearned", "{}")!!)
+            val o = org.json.JSONObject(mine.getString("kbLearned", "{}")!!)
             o.keys().asSequence().associateWith { o.optInt(it, 1) }
         } catch (e: Exception) {
             emptyMap()
         }
-        set(v) = sp.edit().putString("kbLearned", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+        set(v) = mine.edit().putString("kbLearned", org.json.JSONObject(v as Map<*, *>).toString()).apply()
 
     var searchSuggest: Boolean
         get() = sp.getBoolean("searchSuggest", false)
@@ -549,6 +583,8 @@ class Prefs(context: Context) {
         .put("kbClipboard", kbClipboard)
         .put("kbPixelEmoji", kbPixelEmoji)
         .put("kbSplit", kbSplit)
+        .put("kbSplitRepeat", kbSplitRepeat)
+        .put("kbGifProvider", kbGifProvider)
         .put("kbColors", kbColors?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() } ?: "")
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
@@ -628,6 +664,8 @@ class Prefs(context: Context) {
         kbClipboard = o.optBoolean("kbClipboard", kbClipboard)
         kbPixelEmoji = o.optBoolean("kbPixelEmoji", kbPixelEmoji)
         kbSplit = o.optString("kbSplit", kbSplit)
+        kbSplitRepeat = o.optBoolean("kbSplitRepeat", kbSplitRepeat)
+        kbGifProvider = o.optString("kbGifProvider", kbGifProvider)
         o.optString("kbColors", "").split(',').mapNotNull { it.toLongOrNull()?.toInt() }.takeIf { it.size == 5 }?.let { kbColors = it.toIntArray() }
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)

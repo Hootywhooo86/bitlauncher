@@ -482,6 +482,107 @@ class KeyboardTest {
     }
 
     @Test
+    fun splitLikeGboardRepeatsGAndV() {
+        val prefs = Prefs(ctx)
+        prefs.kbSplit = "on"
+        prefs.kbSplitRepeat = true
+        val r = rig()
+        val wide = Pixel.dpi(ctx, 840)
+        r.board.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(4000, View.MeasureSpec.AT_MOST))
+        r.board.layout(0, 0, wide, r.board.measuredHeight)
+        val gs = r.board.centresOf(KeyKind.CHAR, "g")
+        val vs = r.board.centresOf(KeyKind.CHAR, "v")
+        assertEquals(2, gs.size)
+        assertEquals(2, vs.size)
+        val mid = wide / 2f
+        assertTrue(gs[0].first < mid && gs[1].first > mid)
+        assertTrue(vs[0].first < mid && vs[1].first > mid)
+        // Five letters a side on the top row.
+        val qwert = "qwert".map { r.board.centreOf(KeyKind.CHAR, it.toString())!!.first }
+        val yuiop = "yuiop".map { r.board.centreOf(KeyKind.CHAR, it.toString())!!.first }
+        assertTrue(qwert.all { it < mid } && yuiop.all { it > mid })
+        // Halves stop at a thumb's reach: on a wide screen the gap takes the rest.
+        val t = r.board.centreOf(KeyKind.CHAR, "t")!!.first
+        val y = r.board.centreOf(KeyKind.CHAR, "y")!!.first
+        assertTrue("gap ${y - t}", y - t > Pixel.dpi(ctx, 160))
+        // Both copies type.
+        val tm = SystemClock.uptimeMillis()
+        for ((x, yy) in listOf(gs[0], gs[1])) {
+            r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, x, yy, 0))
+            r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 30, MotionEvent.ACTION_UP, x, yy, 0))
+        }
+        assertEquals("gg", r.box.text.toString().lowercase())
+        shot(r, "split-gboard.png")
+        // Off: the usual rows, cut down the middle, one G.
+        prefs.kbSplitRepeat = false
+        val plain = rig()
+        assertEquals(1, plain.board.centresOf(KeyKind.CHAR, "g").size)
+        // Symbols never repeat.
+        prefs.kbSplitRepeat = true
+        val sym = rig()
+        tap(sym.board, KeyKind.SYM)
+        assertEquals(1, sym.board.centresOf(KeyKind.CHAR, "5").size)
+        prefs.kbSplit = "auto"
+    }
+
+    @Test
+    fun readsKlipyAnswersInEitherShape() {
+        val native = """{"result":true,"data":{"data":[
+            {"id":11,"slug":"happy-cat","type":"gif","file":{
+              "hd":{"gif":{"url":"https://static.klipy.com/hd.gif","width":498,"height":300}},
+              "md":{"gif":{"url":"https://static.klipy.com/md.gif","width":320,"height":192}},
+              "sm":{"gif":{"url":"https://static.klipy.com/sm.gif","width":160,"height":96},"jpg":{"url":"https://static.klipy.com/sm.jpg"}}}},
+            {"id":12,"slug":"an-ad","type":"ad"},
+            {"id":13,"type":"gif","file":{}}],"current_page":1,"has_next":true}}"""
+        val a = Gifs.parseKlipy(native)
+        assertEquals(1, a.size)
+        assertEquals("https://static.klipy.com/sm.gif", a[0].preview)
+        assertEquals("https://static.klipy.com/md.gif", a[0].full)
+        assertEquals("https://static.klipy.com/sm.jpg", a[0].still)
+        assertEquals("https://klipy.com/gifs/happy-cat", a[0].page)
+        assertEquals(160, a[0].w)
+        val tenorish = """{"results":[{"id":"x1","itemurl":"https://klipy.com/gifs/x1","media_formats":{
+            "gif":{"url":"https://static.klipy.com/x1.gif","dims":[400,300]},
+            "tinygif":{"url":"https://static.klipy.com/x1-tiny.gif","dims":[200,150]}}}],"next":"2"}"""
+        val b = Gifs.parseKlipy(tenorish)
+        assertEquals(1, b.size)
+        assertEquals("https://static.klipy.com/x1-tiny.gif", b[0].preview)
+        assertEquals("https://static.klipy.com/x1.gif", b[0].full)
+        assertEquals(200, b[0].w)
+        assertEquals(150, b[0].h)
+        assertTrue(Gifs.parseKlipy("""{"result":false}""").isEmpty())
+        assertEquals(Gifs.Provider.KLIPY, Gifs.Provider.of("klipy"))
+        assertEquals(Gifs.Provider.GIPHY, Gifs.Provider.of("nonsense"))
+        assertEquals("Search KLIPY", Gifs.Provider.KLIPY.placeholder)
+    }
+
+    @Test
+    fun klipyPageAsksForAKlipyKeyAndKeysStayOutOfBackups() {
+        // Keys and learned words written by an older version move to the file backup skips.
+        ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE).edit()
+            .putString("kbGifKey", "old-giphy").putString("kbLearned", "{\"blorp\":3}").commit()
+        val prefs = Prefs(ctx)
+        assertEquals("old-giphy", prefs.kbGifKey)
+        assertEquals(3, prefs.kbLearned["blorp"])
+        val main = ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+        assertFalse(main.contains("kbGifKey"))
+        assertFalse(main.contains("kbLearned"))
+        assertFalse(prefs.toJson().toString().contains("old-giphy"))
+        prefs.kbKlipyKey = "k-key"
+        assertFalse(prefs.toJson().toString().contains("k-key"))
+        assertEquals(prefs.kbKlipyCustomer, prefs.kbKlipyCustomer) // made once, then kept
+        prefs.kbGifProvider = "klipy"
+        prefs.kbKlipyKey = ""
+        val r = rig()
+        r.board.openGifs()
+        assertEquals(Gifs.Provider.KLIPY, r.board.gifProvider)
+        shot(r, "gifs-klipy-nokey.png")
+        prefs.kbGifProvider = "giphy"
+        prefs.kbGifKey = ""
+        prefs.kbLearned = emptyMap()
+    }
+
+    @Test
     fun theServiceMakesTheKeyboard() {
         val service = Robolectric.buildService(PixelKeyboard::class.java).create().get()
         assertNotNull(service.onCreateInputView())

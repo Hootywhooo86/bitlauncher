@@ -570,10 +570,14 @@ class SettingsActivity : Activity() {
         }
 
         section("GIFS")
-        body.addView(note("Tap GIF on the strip above the keys. GIF search uses GIPHY (Tenor closed to apps in 2026), and GIPHY needs a key: sign in at developers.giphy.com, create an API app, and paste its key here. Only your GIF searches go to GIPHY, and only while the GIF page is open. The key stays on this phone."))
+        val klipy = prefs.kbGifProvider == "klipy"
+        body.addView(note("Tap GIF on the strip above the keys. Pick where GIFs come from (Tenor closed to apps in 2026). Both need a free key of your own, pasted here. Only your GIF searches go to the service you pick, and only while the GIF page is open. The key stays on this phone and out of backups."))
+        row(listOf("GIPHY" to "giphy", "KLIPY" to "klipy").map { (label, v) -> choice(label, prefs.kbGifProvider == v) { changed { prefs.kbGifProvider = v } } })
+        body.addView(note(if (klipy) "KLIPY: sign up at partner.klipy.com and make an app to get a key. A new key is a test key, good for 100 searches an hour; ask KLIPY in the same panel to make it a full key."
+            else "GIPHY: sign in at developers.giphy.com, create an API app, and paste its key here."))
         body.addView(android.widget.EditText(this).apply {
-            setText(prefs.kbGifKey)
-            hint = "GIPHY API key"
+            setText(if (klipy) prefs.kbKlipyKey else prefs.kbGifKey)
+            hint = if (klipy) "KLIPY app key" else "GIPHY API key"
             setHintTextColor(Pixel.MUTED)
             setTextColor(Pixel.INK)
             textSize = 15f
@@ -585,20 +589,22 @@ class SettingsActivity : Activity() {
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { prefs.kbGifKey = e.toString() }
+                override fun afterTextChanged(e: android.text.Editable?) { if (klipy) prefs.kbKlipyKey = e.toString() else prefs.kbGifKey = e.toString() }
             })
         }.full())
-        body.addView(Pixel.button(this, "GET A KEY AT GIPHY", accent) {
+        val site = if (klipy) "https://partner.klipy.com/" else "https://developers.giphy.com/dashboard/"
+        body.addView(Pixel.button(this, if (klipy) "GET A KEY AT KLIPY" else "GET A KEY AT GIPHY", accent) {
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://developers.giphy.com/dashboard/")))
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(site)))
             } catch (e: Exception) {
-                Pixel.say(this, "No browser found. Open developers.giphy.com on any device.")
+                Pixel.say(this, "No browser found. Open ${android.net.Uri.parse(site).host} on any device.")
             }
         }.full())
 
         section("SPLIT KEYS")
         body.addView(note("Splits the letters in two with a gap in the middle, so each thumb has its own half. AUTO splits when the keyboard is wide: your Fold open, or a phone on its side."))
         row(listOf("AUTO" to "auto", "ALWAYS" to "on", "NEVER" to "off").map { (label, v) -> choice(label, prefs.kbSplit == v) { changed { prefs.kbSplit = v } } })
+        toggleRow("Repeat G and V", "Split letters go five a side with G and V on both halves, so either thumb reaches them. Off keeps the usual rows, cut down the middle.", prefs.kbSplitRepeat) { v -> changed { prefs.kbSplitRepeat = v } }
         body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf("SHORT", "NORMAL", "TALL").mapIndexed { i, label -> choice(label, prefs.kbHeight == i) { changed { prefs.kbHeight = i } } })
     }
