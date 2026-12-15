@@ -473,7 +473,7 @@ class Typist(private val host: KeyHost) {
         if (word.isEmpty()) return null
         val typed = word.toString()
         val fromSwipe = swipeAlts.isNotEmpty()
-        val final = if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed) ?: typed else typed
+        val final = if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed, prevWord()) ?: typed else typed
         ic.setComposingText(final, 1)
         ic.finishComposingText()
         word.clear()
@@ -488,6 +488,26 @@ class Typist(private val host: KeyHost) {
         val prev = lastWord
         if (prev != null && learn && words?.learnPair(prev, w) == true) pairsChanged = true
         lastWord = w
+    }
+
+    /**
+     * Backspacing to the end of a word picks it back up, so fixing a letter fixes that word
+     * (suggestions and all) rather than starting a new one.
+     */
+    private fun resumeWord(ic: InputConnection) {
+        if (!wordHelp || word.isNotEmpty()) return
+        val before = ic.getTextBeforeCursor(48, 0)?.toString() ?: return
+        val after = ic.getTextAfterCursor(1, 0)?.toString().orEmpty()
+        if (after.isNotEmpty() && (after[0].isLetterOrDigit() || after[0] == '\'')) return
+        val m = Regex("[A-Za-z']+$").find(before)?.value ?: return
+        // Not a word glued to a number or a web address.
+        val ahead = before.dropLast(m.length).lastOrNull()
+        if (ahead != null && !ahead.isWhitespace() && ahead !in "([{\"") return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(m.length, 0)
+        ic.setComposingText(m, 1)
+        ic.endBatchEdit()
+        word.append(m)
     }
 
     /** Cursor moved by a tap in the box: leave the word as it is. */
@@ -555,6 +575,7 @@ class Typist(private val host: KeyHost) {
                     } else ic.deleteSurroundingTextInCodePoints(1, 0)
                 }
             }
+            resumeWord(ic)
         }
         recap()
         refreshBar()
@@ -656,12 +677,13 @@ class Typist(private val host: KeyHost) {
             return
         }
         val typed = word.toString()
-        val fix = if (correct) w.autocorrect(typed) else null
+        val prev = prevWord()
+        val fix = if (correct) w.autocorrect(typed, prev) else null
         val list = ArrayList<String>()
         if (fix != null) { list += fix; list += typed }
         else if (w.known(typed)) list += typed
-        list += w.complete(typed, 3).map { w.matchCase(typed, it) }
-        if (list.size < 3) list += w.corrections(typed, 3).map { w.matchCase(typed, it.text) }
+        list += w.complete(typed, 3, prev).map { w.matchCase(typed, it) }
+        if (list.size < 3) list += w.corrections(typed, 3, prev).map { w.matchCase(typed, it.text) }
         if (list.isEmpty()) list += typed
         val top = list.distinct().take(3)
         bar = arrange(top)
@@ -669,13 +691,43 @@ class Typist(private val host: KeyHost) {
         barFix = fix != null
     }
 
+    internal fun textBefore(n: Int): String? = host.connection()?.getTextBeforeCursor(n, 0)?.toString()
+
+    /**
+     * The word before the one being typed (or about to be): what the sentence so far says about it.
+     * "." at the start of a sentence; null when there's nothing useful (after a comma, a number,
+     * or straight after other text).
+     */
+    fun prevWord(): String? {
+        val before = textBefore(64) ?: return null
+        val t = if (word.isNotEmpty() && before.endsWith(word)) before.dropLast(word.length) else before
+        return contextOf(t, needGap = true)
+    }
+
+    /** For a swipe: the word it comes after, counting a word still being typed or just swiped in. */
+    fun prevForNewWord(): String? {
+        if (word.isNotEmpty()) return word.toString()
+        val before = textBefore(64) ?: return null
+        return contextOf(before, needGap = !phantomSpace)
+    }
+
+    private fun contextOf(t: String, needGap: Boolean): String? {
+        val trimmed = t.trimEnd()
+        if (trimmed.isEmpty()) return "."
+        if (needGap && trimmed.length == t.length) return null // glued to other text
+        val last = trimmed.last()
+        if (last in ".!?") return "."
+        if (!last.isLetter() && last != '\'') return null
+        return Regex("[A-Za-z']+$").find(trimmed)?.value
+    }
+
     /** Between words: what usually comes after the word just before the cursor. */
     private fun predictions(): List<String> {
         val w = words ?: return emptyList()
         if (!predict || mode != KeyLayouts.Mode.LETTERS || stripBusy()) return emptyList()
-        val before = host.connection()?.getTextBeforeCursor(48, 0)?.toString() ?: return emptyList()
-        // Only right after "word " (not after "word. ", and not mid-word).
-        val prev = Regex("([A-Za-z']+) $").find(before)?.groupValues?.get(1) ?: return emptyList()
+        // An empty box keeps the strip's emoji, GIF and clipboard buttons.
+        if (textBefore(1).isNullOrEmpty()) return emptyList()
+        val prev = prevWord() ?: return emptyList()
         return w.predict(prev, 3).map {
             when (shift) {
                 Shift.LOCK -> it.uppercase()
@@ -928,13 +980,20 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         invalidate()
     }
 
-    /** The app moved the cursor or selection. If it wasn't us typing, let the word go. */
+    /**
+     * The app moved the cursor or selection. If it wasn't us typing, let the word go. Some apps
+     * report the word being typed oddly (or not at all), so this checks the text itself: as long as
+     * the cursor still sits right after the word we're typing, nothing moved.
+     */
     fun selectionMoved(selStart: Int = -1, selEnd: Int = -1, composeStart: Int = -1, composeEnd: Int = -1) {
         if (press != null) return
-        val composing = typist.word.isNotEmpty()
-        if (selStart >= 0 && ((composing && (composeEnd != selEnd || selStart != selEnd)) || (!composing && composeStart != -1))) {
-            typist.abandonWord()
-            invalidate()
+        val w = typist.word
+        if (selStart >= 0 && w.isNotEmpty()) {
+            val stillThere = selStart == selEnd && typist.textBefore(w.length) == w.toString()
+            if (!stillThere) {
+                typist.abandonWord()
+                invalidate()
+            }
         }
         val before = typist.shift
         typist.recap()
@@ -1838,7 +1897,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 unit = pl.hit.width()
             }
         }
-        val found = list.swipe(p.path, keys, unit)
+        val found = list.swipe(p.path, keys, unit, prev = typist.prevForNewWord())
         if (found.isEmpty()) {
             Pixel.say(context, "Couldn't make out that word. Try again a little slower.")
             return

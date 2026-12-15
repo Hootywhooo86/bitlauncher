@@ -232,9 +232,9 @@ class KeyboardTest {
         assertEquals(-1, t.barPick) // space never puts a prediction in by itself
         t.pick(t.bar.indexOf("you"))
         assertEquals("See you ", r.box.text.toString())
-        // After a full stop there's no word to go on.
+        // After a full stop: words that start sentences, capitalised.
         for (c in "soon. ") t.type(c.toString())
-        assertTrue(t.bar.toString(), t.bar.isEmpty())
+        assertTrue(t.bar.toString(), "I" in t.bar && "The" in t.bar)
         // Pairs you type twice come first.
         val w = t.words!!
         for (c in "hockey tonight. hockey tonight. hockey ") t.type(c.toString())
@@ -309,6 +309,34 @@ class KeyboardTest {
         }
         val writes = try { provider.openFile(Gifs.uri(ctx, f), "w"); false } catch (e: SecurityException) { true }
         assertTrue(writes)
+    }
+
+    @Test
+    fun backspacingIntoAWordPicksItBackUp() {
+        Clips.clear()
+        val r = wordRig()
+        val t = r.board.typist
+        for (c in "hello ") t.type(c.toString())
+        t.delete() // the space
+        assertEquals("Hello", t.word.toString()) // the word again, not plain text
+        t.delete()
+        assertEquals("Hell", t.word.toString())
+        t.type("p")
+        assertEquals("Hellp", t.word.toString())
+        assertEquals("Hellp", r.box.text.toString())
+        // Some apps report the cursor without the word being typed; that's not the cursor moving.
+        val end = r.box.text.length
+        r.board.selectionMoved(end, end, -1, -1)
+        assertEquals("Hellp", t.word.toString())
+        // A real move elsewhere lets the word go.
+        r.box.setSelection(0)
+        r.board.selectionMoved(0, 0, -1, -1)
+        assertEquals("", t.word.toString())
+        // Typing a word after "see" puts "you" first.
+        r.box.setText("")
+        val fresh = wordRig()
+        for (c in "see y") fresh.board.typist.type(c.toString())
+        assertEquals(fresh.board.typist.bar.toString(), "you", fresh.board.typist.bar[1])
     }
 
     @Test

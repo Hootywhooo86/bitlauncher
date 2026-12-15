@@ -5,11 +5,13 @@ Builds app/src/main/assets/keyboard/en_next.txt, the pixel keyboard's next-word 
 For each common word, the words that most often come straight after it, counted across
 public-domain Project Gutenberg books, plus a hand list of everyday modern pairs those books
 never use ("see you", "on my way"). Only pair counts are kept, no text. Every predicted word is
-in en_words.txt, spelled as it is there (so "i" predicts as "I").
+in en_words.txt, spelled as it is there (so "i" predicts as "I"). The word "." stands for the
+start of a sentence.
 
     python3 scripts/build-keyboard-next.py <folder-of-gutenberg-txt>
 
-Run build-keyboard-words.py first. Output lines: "word next1 next2 ...", best first.
+Run build-keyboard-words.py first. Output lines: "word total next:count next:count ...", best
+first, where total is how often the word was seen, so count/total is how likely each next word is.
 """
 import collections, glob, os, re, sys
 
@@ -17,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORDS = os.path.join(HERE, "..", "app", "src", "main", "assets", "keyboard", "en_words.txt")
 OUT = os.path.join(HERE, "..", "app", "src", "main", "assets", "keyboard", "en_next.txt")
 
-FOLLOWERS = 5
+FOLLOWERS = 24
 # Old words the books love and nobody texts.
 ARCHAIC = set("thee thou thy thine hath doth shalt wilt ye art nay twas tis whilst unto upon sir madam".split())
 # Everyday pairs, as "word: next next next". These go ahead of the book counts.
@@ -61,6 +63,7 @@ so: much good
 too: much
 no: problem worries
 oh: my
+turn: on off
 for: the you sure
 """.strip().splitlines()
 
@@ -85,32 +88,51 @@ def main(gut):
         if a >= 0 and b > a:
             text = text[text.find("\n", a):b]
         # Pairs never cross punctuation: "dog. The" is not a pair.
-        for chunk in re.split(r"[.!?;:,\"()\[\]—–-]+|\n\s*\n", text):
-            ws = [w.lower() for w in re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", chunk)]
-            for x, y in zip(ws, ws[1:]):
-                pairs[x][y] += 1
-            for w in ws:
-                seen[w] += 1
+        for sentence in re.split(r"[.!?]+|\n\s*\n", text):
+            first = True
+            for chunk in re.split(r"[;:,\"()\[\]—–-]+", sentence):
+                ws = [w.lower() for w in re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", chunk)]
+                if first and ws:
+                    pairs["."][ws[0]] += 1
+                    seen["."] += 1
+                    first = False
+                for x, y in zip(ws, ws[1:]):
+                    pairs[x][y] += 1
+                for w in ws:
+                    seen[w] += 1
 
     out = {}
     for x, followers in pairs.items():
-        if seen[x] < 40 or not known(x) or x in ARCHAIC:
+        name = "." if x == "." else known(x)
+        if seen[x] < 20 or not name or x in ARCHAIC:
             continue
-        best = [known(y) for y, c in followers.most_common(40) if c >= 3 and known(y) and y not in ARCHAIC]
-        best = list(dict.fromkeys(best))[:FOLLOWERS]
+        best = {}
+        for y, c in followers.most_common(80):
+            if c >= 2 and known(y) and y not in ARCHAIC and known(y) not in best:
+                best[known(y)] = c
+            if len(best) >= FOLLOWERS:
+                break
         if best:
-            out[known(x)] = best
+            out[name] = (seen[x], best)
+    # Everyday pairs go to the top: each counts as a fifth of everything seen after the word.
     for line in MODERN:
         x, ys = line.split(":")
         x = known(x.strip())
-        ys = [known(y) for y in ys.split() if known(y)]
-        if x:
-            out[x] = list(dict.fromkeys(ys + out.get(x, [])))[:FOLLOWERS + 3]
+        if not x:
+            continue
+        total, best = out.get(x, (100, {}))
+        top = max(best.values(), default=0)
+        for i, y in enumerate(ys.split()):
+            if known(y):
+                best[known(y)] = max(best.get(known(y), 0), max(top + 1, total // 5) - i)
+        out[x] = (total, best)
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("# Next-word pairs counted from public-domain Project Gutenberg books, plus a hand list.\n")
-        for x in sorted(out, key=lambda w: -seen[w.lower()]):
-            f.write(x + " " + " ".join(out[x]) + "\n")
+        for x in sorted(out, key=lambda w: -out[w][0]):
+            total, best = out[x]
+            ranked = sorted(best.items(), key=lambda kv: -kv[1])
+            f.write(f"{x} {total} " + " ".join(f"{y}:{c}" for y, c in ranked) + "\n")
     print(len(out), "words,", os.path.getsize(OUT) // 1024, "KB")
 
 

@@ -9,7 +9,7 @@ import kotlin.math.min
  * The keyboard's words: the bundled list (assets/keyboard/en_words.txt) plus words you've taught
  * it. Finds completions, spelling fixes and the word a swipe traced. Everything stays on the phone.
  */
-class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String>> = emptyMap()) {
+class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<String, Float>>> = emptyMap()) {
     class Word(val text: String, val score: Float) {
         /** Lower case with apostrophes dropped: "Don't" and "dont" share a key. */
         val key = keyOf(text)
@@ -42,7 +42,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
             } catch (e: Exception) {
                 // No list: the keyboard still types, without suggestions.
             }
-            val next = HashMap<String, List<String>>(8_000)
+            val next = HashMap<String, List<Pair<String, Float>>>(10_000)
             try {
                 context.assets.open("keyboard/en_next.txt").bufferedReader().useLines { lines -> next.putAll(parseNext(lines)) }
             } catch (e: Exception) {
@@ -51,13 +51,21 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
             return WordList(out, next)
         }
 
-        /** "word next1 next2 ..." lines, as a map from the word's key. */
-        fun parseNext(lines: Sequence<String>): Map<String, List<String>> {
-            val out = HashMap<String, List<String>>()
+        /**
+         * "word total next:count ..." lines, as a map from the word's key to each next word and how
+         * likely it is. "." is the start of a sentence.
+         */
+        fun parseNext(lines: Sequence<String>): Map<String, List<Pair<String, Float>>> {
+            val out = HashMap<String, List<Pair<String, Float>>>()
             for (line in lines) {
                 if (line.isEmpty() || line[0] == '#') continue
                 val parts = line.split(' ').filter { it.isNotEmpty() }
-                if (parts.size > 1) out[keyOf(parts[0])] = parts.drop(1)
+                if (parts.size < 3) continue
+                val total = parts[1].toFloatOrNull()?.takeIf { it > 0f } ?: continue
+                out[if (parts[0] == ".") "." else keyOf(parts[0])] = parts.drop(2).mapNotNull { t ->
+                    val c = t.lastIndexOf(':')
+                    if (c <= 0) null else t.substring(0, c) to ((t.substring(c + 1).toFloatOrNull() ?: 0f) / total)
+                }
             }
             return out
         }
@@ -115,8 +123,8 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
 
     /** Words you've typed that the list didn't have, with how often. */
     private val learned = HashMap<String, Int>()
-    /** What usually comes next, from the bundled pairs. */
-    private val nextWords: Map<String, List<String>> = next
+    /** What usually comes next, from the bundled pairs, with how likely. */
+    private val nextWords: Map<String, List<Pair<String, Float>>> = next
     /** Pairs you've typed, "word next" with how often. Two words only, never more. */
     private val pairs = HashMap<String, Int>()
 
@@ -178,12 +186,34 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
 
     /** Words likely to come after [prev]: yours first once you've used a pair twice, then the usual ones. */
     fun predict(prev: String, n: Int = 3): List<String> {
-        val k = keyOf(prev)
-        if (k.isEmpty()) return emptyList()
+        val k = ctxKey(prev) ?: return emptyList()
         val mine = synchronized(pairs) {
             pairs.entries.filter { it.value >= 2 && it.key.startsWith("$k ") }.sortedByDescending { it.value }.map { it.key.substringAfter(' ') }
         }
-        return (mine + (nextWords[k] ?: emptyList())).distinctBy { keyOf(it) }.take(n)
+        return (mine + (nextWords[k]?.map { it.first } ?: emptyList())).distinctBy { keyOf(it) }.take(n)
+    }
+
+    private fun ctxKey(prev: String?): String? = when {
+        prev == null -> null
+        prev == "." -> "."
+        else -> keyOf(prev).takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * How well [word] fits after [prev], from 0 (no idea) to 1 (very likely). [prev] is the word
+     * before, "." at the start of a sentence, or null when there's nothing to go on.
+     */
+    fun context(prev: String?, word: String): Float {
+        val k = ctxKey(prev) ?: return 0f
+        val wk = keyOf(word)
+        var best = 0f
+        nextWords[k]?.firstOrNull { keyOf(it.first) == wk }?.let { (_, p) ->
+            // 1 in 10 or likelier counts fully, 1 in 1000 hardly at all.
+            best = ((kotlin.math.log10(p) + 3f) / 2f).coerceIn(0f, 1f)
+        }
+        val c = synchronized(pairs) { pairs["$k $word"] ?: pairs["$k ${word.lowercase()}"] ?: 0 }
+        if (c > 0) best = maxOf(best, 0.5f + 0.25f * minOf(c, 2))
+        return best
     }
 
     /** Is this a real word, from the list or one you've taught it? */
@@ -197,7 +227,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
     fun word(key: String): Word? = byKey[key]
 
     /** Words starting with [prefix], most common first. */
-    fun complete(prefix: String, n: Int = 3): List<String> {
+    fun complete(prefix: String, n: Int = 3, prev: String? = null): List<String> {
         val p = keyOf(prefix)
         if (p.isEmpty()) return emptyList()
         var lo = 0
@@ -210,13 +240,14 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
         var i = lo
         while (i < sorted.size && sorted[i].key.startsWith(p)) { found += sorted[i]; i++ }
         val mine = synchronized(learned) { learned.filter { it.value >= 2 && keyOf(it.key).startsWith(p) }.map { Word(it.key, 8f + it.value) } }
-        return (found + mine).sortedByDescending { it.score - (it.key.length - p.length) * 0.15f }.take(n).map { it.text }
+        // What fits the sentence counts for up to six points of commonness.
+        return (found + mine).sortedByDescending { it.score - (it.key.length - p.length) * 0.15f + 6f * context(prev, it.text) }.take(n).map { it.text }
     }
 
     class Fix(val text: String, val cost: Float, val score: Float)
 
     /** The likeliest words you meant by [typed], best first. */
-    fun corrections(typed: String, n: Int = 3): List<Fix> {
+    fun corrections(typed: String, n: Int = 3, prev: String? = null): List<Fix> {
         val t = keyOf(typed)
         if (t.isEmpty()) return emptyList()
         val limit = when {
@@ -242,11 +273,12 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
             }
         }
         // Each step of distance is worth about four points of commonness.
-        return out.sortedBy { it.cost * 4f - it.score }.distinctBy { keyOf(it.text) }.take(n)
+        // and fitting the sentence up to five more.
+        return out.sortedBy { it.cost * 4f - it.score - 5f * context(prev, it.text) }.distinctBy { keyOf(it.text) }.take(n)
     }
 
     /** What to change [typed] to when you finish it, or null to leave it alone. */
-    fun autocorrect(typed: String): String? {
+    fun autocorrect(typed: String, prev: String? = null): String? {
         if (typed == "i") return "I"
         if (typed.any { it.isDigit() } || typed.length < 2) return null
         val k = keyOf(typed)
@@ -256,7 +288,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
         if (known(typed)) return null
         // Missing apostrophe: "dont" -> "don't", "im" -> "I'm".
         byKey[k]?.let { w -> if (w.text.contains('\'')) return matchCase(typed, w.text) }
-        val best = corrections(typed, 2).firstOrNull() ?: return null
+        val best = corrections(typed, 2, prev).firstOrNull() ?: return null
         // Only when we're fairly sure: close, and a word people actually use.
         if (best.cost > (if (k.length <= 3) 0.9f else if (k.length <= 5) 1.3f else 2.0f)) return null
         if (best.score < 4f && best.cost > 0.7f) return null
@@ -276,7 +308,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
      * The words a swipe traced. [path] is the finger's points, [keys] where each letter's key
      * sits, and [unit] one key's width. Best first; empty if nothing fits.
      */
-    fun swipe(path: List<Pair<Float, Float>>, keys: Map<Char, Pair<Float, Float>>, unit: Float, n: Int = 4): List<String> {
+    fun swipe(path: List<Pair<Float, Float>>, keys: Map<Char, Pair<Float, Float>>, unit: Float, n: Int = 4, prev: String? = null): List<String> {
         if (path.size < 2 || keys.isEmpty()) return emptyList()
         fun nearest(p: Pair<Float, Float>, k: Int) = keys.entries
             .map { it.key to hypot(it.value.first - p.first, it.value.second - p.second) }
@@ -285,44 +317,57 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String
         val ends = nearest(path.last(), 3)
         val userLen = length(path)
         val sampled = resample(path, 32)
+        val dense = resample(path, 48)
         data class Scored(val text: String, val cost: Float)
         val out = ArrayList<Scored>()
         val mine = synchronized(learned) { learned.keys.map { Word(it, 9f + (learned[it] ?: 0)) } }
         for (s in starts) for (e in ends) {
             val bucket = (byEnds["$s$e"] ?: emptyList<Word>()) + mine.filter { it.key.isNotEmpty() && it.key.first() == s && it.key.last() == e }
             for (w in bucket) {
+                // Abbreviations like "kW" or "dB" are typed, not swiped.
+                if (w.text.drop(1).any { it.isUpperCase() }) continue
                 val letters = w.key.toList().fold(ArrayList<Char>()) { acc, c -> if (acc.lastOrNull() != c) acc += c; acc }
                 if (letters.size < 2) continue
                 val ideal = letters.mapNotNull { keys[it] }
                 if (ideal.size != letters.size) continue
                 val idealLen = length(ideal)
                 if (userLen < idealLen * 0.45f - unit * 0.5f || userLen > idealLen * 2.2f + unit * 1.5f) continue
-                // Every letter's key must be passed near, in order.
-                var at = 0
-                var miss = 0f
-                var ok = true
-                for (c in ideal) {
-                    // The first time the finger comes near this key, then its closest point there.
-                    var i = at
-                    while (i < path.size && hypot(path[i].first - c.first, path[i].second - c.second) > unit * 1.1f) i++
-                    if (i >= path.size) { ok = false; break }
-                    var best = hypot(path[i].first - c.first, path[i].second - c.second)
-                    while (i + 1 < path.size) {
-                        val d = hypot(path[i + 1].first - c.first, path[i + 1].second - c.second)
-                        if (d > best) break
-                        best = d
-                        i++
-                    }
-                    miss += best
-                    at = i
-                }
-                if (!ok) continue
+                // Line the letters up with the path, in order, as closely as the path allows: rushed
+                // thumbs round corners, so a key passed a little wide still counts, just costs more.
+                val miss = align(ideal, dense) / ideal.size
+                if (miss > unit * 0.95f) continue
                 val shape = mean(sampled, resample(ideal, 32)) / unit
-                val cost = shape + (miss / ideal.size / unit) * 0.8f - w.score / 22f * 0.9f
+                // The shape decides; how common the word is and how well it fits the sentence break close calls.
+                // Names cost a little extra unless the sentence is just starting.
+                val name = if (w.text[0].isUpperCase() && w.text != "I" && !w.text.startsWith("I'") && prev != ".") 0.25f else 0f
+                val cost = shape + (miss / unit) * 0.8f - w.score / 22f * 0.9f - 0.6f * context(prev, w.text) + name
                 out += Scored(w.text, cost)
             }
         }
         return out.sortedBy { it.cost }.map { it.text }.distinct().take(n)
+    }
+
+    /**
+     * The smallest total distance from each key in [ideal] to a point of [path], taking the keys
+     * in order along the path (each key at or after the one before). The first key sits at the
+     * start of the path and the last at its end.
+     */
+    private fun align(ideal: List<Pair<Float, Float>>, path: List<Pair<Float, Float>>): Float {
+        val n = path.size
+        var prev = FloatArray(n) { Float.MAX_VALUE }
+        var cur = FloatArray(n)
+        val (x0, y0) = ideal[0]
+        prev[0] = hypot(path[0].first - x0, path[0].second - y0)
+        for (j in 1 until ideal.size) {
+            val (cx, cy) = ideal[j]
+            var best = Float.MAX_VALUE
+            for (i in 0 until n) {
+                if (prev[i] < best) best = prev[i]
+                cur[i] = if (best == Float.MAX_VALUE) Float.MAX_VALUE else best + hypot(path[i].first - cx, path[i].second - cy)
+            }
+            val t = prev; prev = cur; cur = t
+        }
+        return prev[n - 1]
     }
 
     private fun length(p: List<Pair<Float, Float>>): Float {
