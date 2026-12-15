@@ -91,13 +91,12 @@ class LooksTest {
             }
         }
         dir?.let { File(it, "dock-styles.png").outputStream().use { o -> sheet.compress(Bitmap.CompressFormat.PNG, 100, o) } }
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         fun texts(v: View, out: MutableList<String> = mutableListOf()): List<String> {
             if (v is android.widget.TextView) out.add(v.text.toString())
             if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
             return out
         }
-        val shown = texts(activity.window.decorView)
+        val shown = listOf("HOME SCREEN", "LOOK").flatMap { page -> texts(Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "$page")).setup().get().window.decorView) }
         for ((_, name) in DockStyles.ALL + PageTransitions.ALL + IconMotion.ALL) assertTrue(name, shown.contains(name.uppercase()))
     }
 

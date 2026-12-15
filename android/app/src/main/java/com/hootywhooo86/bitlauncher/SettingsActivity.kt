@@ -21,6 +21,9 @@ class SettingsActivity : Activity() {
     private lateinit var scroller: ScrollView
     private val sections = HashMap<String, View>()
 
+    /** The page that's open, by title; null is the menu of pages. */
+    private var page: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Pixel.load(this)
@@ -45,6 +48,7 @@ class SettingsActivity : Activity() {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         setContentView(scroll)
+        page = savedInstanceState?.getString("page") ?: intent.getStringExtra(EXTRA_PAGE)
         render()
         handleSignInReturn(intent)
     }
@@ -54,6 +58,44 @@ class SettingsActivity : Activity() {
         Chimes.stopPreview()
     }
 
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("page", page) // a theme change recreates the screen; stay on the same page
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != null) openPage(null) else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    private fun openPage(title: String?) {
+        Chimes.stopPreview()
+        page = title
+        render()
+        scroller.scrollTo(0, 0)
+    }
+
+    /** A page on the menu: its name, what's in it, and an arrow. */
+    private fun pageButton(p: Page, accent: Int): View = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        val pad = Pixel.dpi(context, 14)
+        setPadding(pad, pad, pad, pad + Pixel.dpi(context, 2))
+        background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED)
+        isClickable = true
+        setOnClickListener { openPage(p.title) }
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Pixel.label(context, p.title, 11f, accent))
+            addView(TextView(context).apply {
+                text = p.about
+                setTextColor(Pixel.MUTED)
+                textSize = 12f
+                setPadding(0, Pixel.dpi(context, 4), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(Pixel.label(context, ">", 14f, Pixel.INK))
+    }
+
     override fun onResume() {
         super.onResume()
         render() // the default-home row changes after the system dialog
@@ -61,20 +103,42 @@ class SettingsActivity : Activity() {
 
     private fun render() {
         body.removeAllViews()
+        sections.clear()
         val accent = prefs.accent
+        val open = pages.firstOrNull { it.title == page }
 
-        body.addView(Pixel.label(this, "BITLAUNCHER", 18f, accent))
-        body.addView(note("Settings"))
-
-        if (!isDefaultHome()) {
-            section("HOME APP")
-            body.addView(note("bitlauncher isn't your home app yet. Set it so the Home button comes here."))
-            body.addView(Pixel.button(this, "SET AS HOME APP", accent) { askToBeHome() }.full())
+        if (open == null) {
+            body.addView(Pixel.label(this, "BITLAUNCHER", 18f, accent))
+            body.addView(note("Settings"))
+            if (!isDefaultHome()) {
+                section("HOME APP")
+                body.addView(note("bitlauncher isn't your home app yet. Set it so the Home button comes here."))
+                body.addView(Pixel.button(this, "SET AS HOME APP", accent) { askToBeHome() }.full())
+            }
+            body.addView(View(this), LinearLayout.LayoutParams(-1, Pixel.dpi(this, 12)))
+            for (p in pages) body.addView(pageButton(p, accent), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(this@SettingsActivity, 8) })
+            return
         }
+        body.addView(Pixel.button(this, "< SETTINGS", accent) { openPage(null) }.full())
+        body.addView(Pixel.label(this, open.title, 16f, accent).apply { setPadding(0, Pixel.dpi(context, 16), 0, 0) })
+        open.build(accent)
+    }
 
-        togglesSection(accent)
-        petSection()
+    private class Page(val title: String, val about: String, val build: (Int) -> Unit)
 
+
+    private val pages = listOf(
+        Page("HOME SCREEN", "Grid, dock, labels, gestures and work mode.") { homePage(it) },
+        Page("LOOK", "Accent colour, theme, icons and animation.") { lookPage(it) },
+        Page("DRAWER & SEARCH", "Bitter Searcher, the app drawer and hidden apps.") { searchPage(it) },
+        Page("SCENE, PET & WEATHER", "The world behind your apps, and who lives in it.") { worldPage(it) },
+        Page("SOUNDS & HAPTICS", "Ringtones, chimes and buzzes.") { soundPage(it) },
+        Page("ALL SWITCHES", "Every on and off switch, together.") { switchesPage(it) },
+        Page("LOCK & NOTIFICATIONS", "Pixel lock screen, dots and notification access.") { notifyPage(it) },
+        Page("ACCOUNT & BACKUP", "Your 128bit account, backups and about.") { accountPage(it) },
+    )
+
+    private fun homePage(accent: Int) {
         section("GRID")
         row(GridSize.entries.map { g ->
             choice(g.key.replace("x", " x "), prefs.grid == g) {
@@ -90,91 +154,6 @@ class SettingsActivity : Activity() {
             choice("UNLOCKED", !prefs.layoutLocked) { changed { prefs.layoutLocked = false } },
         ))
 
-        section("PIXEL DETAIL")
-        body.addView(note("How fine the pixel art is. Fine draws icons at 64 by 64 pixels, the 128 look; Chunky is the original 32 by 32."))
-        row(listOf(
-            choice("FINE", prefs.pixelDetail != "chunky") { changed { prefs.pixelDetail = "fine" } },
-            choice("CHUNKY", prefs.pixelDetail == "chunky") { changed { prefs.pixelDetail = "chunky" } },
-        ))
-
-        section("ICON LOOK")
-        body.addView(note("Reshape every app icon to match. Folders keep their own style."))
-        body.addView(iconPreview(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(this@SettingsActivity, 10) })
-        for ((key, name) in IconStyles.ALL) {
-            body.addView(choice(name.uppercase(), prefs.iconStyle == key) { changed { prefs.iconStyle = key } }.full())
-        }
-        if (prefs.iconStyle in setOf("block", "coin", "cartridge")) {
-            body.addView(Pixel.label(this, if (prefs.iconStyle == "cartridge") "CARTRIDGE COLOUR" else "TILE COLOUR", 9f, Pixel.MUTED).apply {
-                setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6))
-            })
-            row(listOf(
-                choice("EACH APP'S OWN", prefs.iconTile == 0) { changed { prefs.iconTile = 0 } },
-                choice(if (prefs.iconTile != 0) "MINE  ${Colors.hex(prefs.iconTile)}" else "PICK ONE", prefs.iconTile != 0) {
-                    PixelColorPicker(this, "Tile colour", prefs.iconTile.takeIf { it != 0 } ?: Pixel.PANEL) { c -> changed { prefs.iconTile = c } }.show()
-                },
-            ))
-        }
-
-        section("BITTER SEARCHER")
-        body.addView(note("Your search screen: the box, a row of apps (your usual ones, then matches as you type), and your recent searches. Everything stays on this phone."))
-        body.addView(Pixel.label(this, "BAR STYLE", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 6), 0, Pixel.dpi(context, 6)) })
-        row(SearchLooks.BARS.map { (k, n) -> choice(n.uppercase(), prefs.searchBar == k) { changed { prefs.searchBar = k } } })
-        body.addView(Pixel.label(this, "BAR POSITION", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        for ((k, n) in SearchLooks.POSITIONS) body.addView(choice(n.uppercase(), prefs.searchPosition == k) { changed { prefs.searchPosition = k } }.full())
-        body.addView(Pixel.label(this, "APP ROW", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        row(SearchLooks.APP_ROWS.map { (k, n) -> choice(n, prefs.searchApps == k) { changed { prefs.searchApps = k } } })
-        body.addView(Pixel.label(this, "RECENT SEARCHES", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        row(listOf(
-            choice("KEEP", prefs.searchHistory) { changed { prefs.searchHistory = true } },
-            choice("DON'T KEEP", !prefs.searchHistory) {
-                changed { prefs.searchHistory = false }
-                SearchHistory.clear(this)
-            },
-            choice("CLEAR NOW", false) {
-                SearchHistory.clear(this)
-                Pixel.say(this, "Recent searches cleared.")
-            },
-        ))
-        body.addView(Pixel.label(this, "WEB SEARCH WITH", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        row(SearchLooks.ENGINES.map { (k, n) -> choice(n.uppercase(), prefs.searchEngine == k) { changed { prefs.searchEngine = k } } })
-        toggleRow("Suggestions as you type", "Shows what your search engine suggests. Each letter you type goes to it, so it's off unless you want it.", prefs.searchSuggest) { v -> changed { prefs.searchSuggest = v } }
-        body.addView(Pixel.label(this, "BAR ON HOME, UNDER THE DOCK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        row(listOf(
-            choice("ON", prefs.homeSearchBar) { changed { prefs.homeSearchBar = true } },
-            choice("OFF", !prefs.homeSearchBar) { changed { prefs.homeSearchBar = false } },
-        ))
-        body.addView(Pixel.label(this, "SEARCH YOUR FILES", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-        row(listOf(
-            choice("ON", prefs.searchFiles && FileSearch.allowed(this)) {
-                if (FileSearch.allowed(this)) changed { prefs.searchFiles = true }
-                else requestPermissions(FileSearch.permissions(), REQ_FILES)
-            },
-            choice("OFF", !(prefs.searchFiles && FileSearch.allowed(this))) { changed { prefs.searchFiles = false } },
-        ))
-        body.addView(note("Find photos, videos and music by name. Read on this phone only; nothing is uploaded. Off until you allow it."))
-        body.addView(Pixel.button(this, "TRY IT", accent) {
-            startActivity(Intent(this, SearchActivity::class.java).putExtra(SearchActivity.EXTRA_MODE, "search"))
-        }.full())
-
-        section("ANIMATED ICONS")
-        body.addView(note("A little hop now and then. Never while the phone saves power or animations are off."))
-        for ((key, name) in IconMotion.ALL) body.addView(choice(name.uppercase(), prefs.iconMotion == key) { changed { prefs.iconMotion = key } }.full())
-
-        section("PAGE TRANSITION")
-        body.addView(note("Or Canvas: no pages to flip, home is one long surface. Swipe to pan, fling to glide, and it stays wherever you leave it."))
-        for ((key, name) in PageTransitions.ALL) body.addView(choice(name.uppercase(), prefs.pageTransition == key) { changed { prefs.pageTransition = key } }.full())
-
-        section("STARTUP ANIMATION")
-        body.addView(note("Plays when the launcher starts fresh: after the phone restarts or bitlauncher updates. Tap one to pick it and watch it."))
-        for ((key, name, about) in Startup.ALL) {
-            body.addView(choice(name.uppercase(), prefs.startupAnim == key) {
-                changed { prefs.startupAnim = key }
-                Startup.play(window.decorView as android.view.ViewGroup, key, prefs.accent)
-            }.full())
-            body.addView(note(about))
-        }
-        body.addView(choice("OFF", prefs.startupAnim == Startup.OFF) { changed { prefs.startupAnim = Startup.OFF } }.full())
-
         section("DOCK")
         for ((key, name) in DockStyles.ALL) body.addView(choice(name.uppercase(), prefs.dockStyle == key) { changed { prefs.dockStyle = key } }.full())
 
@@ -189,6 +168,47 @@ class SettingsActivity : Activity() {
             choice("OFF", !prefs.labels) { changed { prefs.labels = false } },
         ))
 
+        section("PAGE TRANSITION")
+        body.addView(note("Or Canvas: no pages to flip, home is one long surface. Swipe to pan, fling to glide, and it stays wherever you leave it."))
+        for ((key, name) in PageTransitions.ALL) body.addView(choice(name.uppercase(), prefs.pageTransition == key) { changed { prefs.pageTransition = key } }.full())
+
+        section("HOME CLOCK")
+        row(listOf(
+            choice("ON", prefs.homeClock) { changed { prefs.homeClock = true } },
+            choice("OFF", !prefs.homeClock) { changed { prefs.homeClock = false } },
+        ))
+
+        section("GESTURES")
+        body.addView(note("Swipe up on a folder to open its first app. Swipe up on an app to run a shortcut you pick (hold the app, then Swipe up action)."))
+        for ((label, get, set) in listOf(
+            Triple("SWIPE DOWN", { prefs.gestureDown }, { v: String -> prefs.gestureDown = v }),
+            Triple("DOUBLE-TAP", { prefs.gestureDouble }, { v: String -> prefs.gestureDouble = v; prefs.doubleTapLock = v == Gestures.LOCK }),
+            Triple("PINCH", { prefs.gesturePinch }, { v: String -> prefs.gesturePinch = v }),
+        )) {
+            val current = get()
+            val app = Gestures.appKey(current)
+            body.addView(Pixel.label(this, label, 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+            body.addView(choice((if (app != null) "APP: ${appLabel(app)}" else Gestures.ACTIONS.firstOrNull { it.first == current }?.second ?: "Nothing").uppercase() + "  ▼", true) {
+                val entries = Gestures.ACTIONS.map { (key, name) -> name.uppercase() to { changed { set(key) } } } +
+                    ("AN APP..." to { pickApp { k -> changed { set(Gestures.app(k)) } } })
+                chooseFrom(label, entries)
+            }.full())
+        }
+        if (prefs.gestureDouble == Gestures.LOCK && !LockService.isEnabled(this)) {
+            body.addView(note("One more step: turn on bitlauncher in Accessibility. It's only used to lock the screen, and keeps fingerprint unlock working."))
+            body.addView(Pixel.button(this, "OPEN ACCESSIBILITY", accent) {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } catch (e: Exception) {
+                    Pixel.say(this, "Open your phone's Settings, then Accessibility, and turn on bitlauncher.")
+                }
+            }.full())
+        }
+
+        shiftSection(accent)
+    }
+
+    private fun lookPage(accent: Int) {
         section("ACCENT COLOUR")
         body.addView(note("Free, always."))
         row(Pixel.ACCENTS.map { color ->
@@ -238,6 +258,137 @@ class SettingsActivity : Activity() {
         }
         customThemeSection(accent)
 
+        section("PIXEL DETAIL")
+        body.addView(note("How fine the pixel art is. Fine draws icons at 64 by 64 pixels, the 128 look; Chunky is the original 32 by 32."))
+        row(listOf(
+            choice("FINE", prefs.pixelDetail != "chunky") { changed { prefs.pixelDetail = "fine" } },
+            choice("CHUNKY", prefs.pixelDetail == "chunky") { changed { prefs.pixelDetail = "chunky" } },
+        ))
+
+        section("ICON LOOK")
+        body.addView(note("Reshape every app icon to match. Folders keep their own style."))
+        body.addView(iconPreview(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(this@SettingsActivity, 10) })
+        for ((key, name) in IconStyles.ALL) {
+            body.addView(choice(name.uppercase(), prefs.iconStyle == key) { changed { prefs.iconStyle = key } }.full())
+        }
+        if (prefs.iconStyle in setOf("block", "coin", "cartridge")) {
+            body.addView(Pixel.label(this, if (prefs.iconStyle == "cartridge") "CARTRIDGE COLOUR" else "TILE COLOUR", 9f, Pixel.MUTED).apply {
+                setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6))
+            })
+            row(listOf(
+                choice("EACH APP'S OWN", prefs.iconTile == 0) { changed { prefs.iconTile = 0 } },
+                choice(if (prefs.iconTile != 0) "MINE  ${Colors.hex(prefs.iconTile)}" else "PICK ONE", prefs.iconTile != 0) {
+                    PixelColorPicker(this, "Tile colour", prefs.iconTile.takeIf { it != 0 } ?: Pixel.PANEL) { c -> changed { prefs.iconTile = c } }.show()
+                },
+            ))
+        }
+
+        section("ICON PACK")
+        val packs = IconPack.installed(this)
+        if (packs.isEmpty()) {
+            body.addView(note("No icon packs installed. Any pack made for Nova or similar launchers works; its icons get pixelated to match."))
+        } else {
+            body.addView(note("Icons from the pack, pixelated. Apps it doesn't cover keep their own."))
+            val current = prefs.iconPack.takeIf { p -> packs.any { it.first == p } } ?: ""
+            body.addView(choice("APPS' OWN ICONS", current.isEmpty()) { changed { prefs.iconPack = "" } }.full())
+            for ((pkg, name) in packs) {
+                body.addView(choice(name.uppercase(), current == pkg) { changed { prefs.iconPack = pkg } }.full())
+            }
+        }
+        body.addView(note("To change one app's icon or name, hold it on home and pick Edit name & icon."))
+
+        section("ANIMATED ICONS")
+        body.addView(note("A little hop now and then. Never while the phone saves power or animations are off."))
+        for ((key, name) in IconMotion.ALL) body.addView(choice(name.uppercase(), prefs.iconMotion == key) { changed { prefs.iconMotion = key } }.full())
+
+        section("ANIMATIONS")
+        body.addView(note("Smooth motion: things follow your finger and settle gently. Also off whenever your phone's \"remove animations\" is on."))
+        row(listOf(
+            choice("ON", prefs.animations) { changed { prefs.animations = true } },
+            choice("OFF", !prefs.animations) { changed { prefs.animations = false } },
+        ))
+
+        section("STARTUP ANIMATION")
+        body.addView(note("Plays when the launcher starts fresh: after the phone restarts or bitlauncher updates. Tap one to pick it and watch it."))
+        for ((key, name, about) in Startup.ALL) {
+            body.addView(choice(name.uppercase(), prefs.startupAnim == key) {
+                changed { prefs.startupAnim = key }
+                Startup.play(window.decorView as android.view.ViewGroup, key, prefs.accent)
+            }.full())
+            body.addView(note(about))
+        }
+        body.addView(choice("OFF", prefs.startupAnim == Startup.OFF) { changed { prefs.startupAnim = Startup.OFF } }.full())
+
+        statusBarSection(accent)
+    }
+
+    private fun searchPage(accent: Int) {
+        section("BITTER SEARCHER")
+        body.addView(note("Your search screen: the box, a row of apps (your usual ones, then matches as you type), and your recent searches. Everything stays on this phone."))
+        body.addView(Pixel.label(this, "BAR STYLE", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 6), 0, Pixel.dpi(context, 6)) })
+        row(SearchLooks.BARS.map { (k, n) -> choice(n.uppercase(), prefs.searchBar == k) { changed { prefs.searchBar = k } } })
+        body.addView(Pixel.label(this, "BAR POSITION", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        for ((k, n) in SearchLooks.POSITIONS) body.addView(choice(n.uppercase(), prefs.searchPosition == k) { changed { prefs.searchPosition = k } }.full())
+        body.addView(Pixel.label(this, "APP ROW", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(SearchLooks.APP_ROWS.map { (k, n) -> choice(n, prefs.searchApps == k) { changed { prefs.searchApps = k } } })
+        body.addView(Pixel.label(this, "RECENT SEARCHES", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(listOf(
+            choice("KEEP", prefs.searchHistory) { changed { prefs.searchHistory = true } },
+            choice("DON'T KEEP", !prefs.searchHistory) {
+                changed { prefs.searchHistory = false }
+                SearchHistory.clear(this)
+            },
+            choice("CLEAR NOW", false) {
+                SearchHistory.clear(this)
+                Pixel.say(this, "Recent searches cleared.")
+            },
+        ))
+        body.addView(Pixel.label(this, "WEB SEARCH WITH", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(SearchLooks.ENGINES.map { (k, n) -> choice(n.uppercase(), prefs.searchEngine == k) { changed { prefs.searchEngine = k } } })
+        toggleRow("Suggestions as you type", "Shows what your search engine suggests. Each letter you type goes to it, so it's off unless you want it.", prefs.searchSuggest) { v -> changed { prefs.searchSuggest = v } }
+        body.addView(Pixel.label(this, "BAR ON HOME, UNDER THE DOCK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(listOf(
+            choice("ON", prefs.homeSearchBar) { changed { prefs.homeSearchBar = true } },
+            choice("OFF", !prefs.homeSearchBar) { changed { prefs.homeSearchBar = false } },
+        ))
+        body.addView(Pixel.label(this, "SEARCH YOUR FILES", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(listOf(
+            choice("ON", prefs.searchFiles && FileSearch.allowed(this)) {
+                if (FileSearch.allowed(this)) changed { prefs.searchFiles = true }
+                else requestPermissions(FileSearch.permissions(), REQ_FILES)
+            },
+            choice("OFF", !(prefs.searchFiles && FileSearch.allowed(this))) { changed { prefs.searchFiles = false } },
+        ))
+        body.addView(note("Find photos, videos and music by name. Read on this phone only; nothing is uploaded. Off until you allow it."))
+        body.addView(Pixel.button(this, "TRY IT", accent) {
+            startActivity(Intent(this, SearchActivity::class.java).putExtra(SearchActivity.EXTRA_MODE, "search"))
+        }.full())
+
+        section("APP DRAWER")
+        row(listOf(
+            choice("KEYBOARD ON OPEN", prefs.drawerKeyboard) { changed { prefs.drawerKeyboard = !prefs.drawerKeyboard } },
+        ))
+        body.addView(note("Search also does sums (12*8), conversions (5 km to mi, 2 gb to mb, 3 cups to ml), the time anywhere (time in tokyo), phone settings and the web."))
+        row(listOf(
+            choice("SEARCH CONTACTS", prefs.searchContacts) {
+                if (prefs.searchContacts) changed { prefs.searchContacts = false }
+                else if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    changed { prefs.searchContacts = true }
+                } else {
+                    requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+                }
+            },
+        ))
+
+        val hidden = prefs.hidden
+        if (hidden.isNotEmpty()) {
+            section("HIDDEN APPS")
+            body.addView(note("${hidden.size} hidden, kept behind your fingerprint or PIN. They don't show in the drawer or search. You can also set a home gesture to open them."))
+            body.addView(Pixel.button(this, "SHOW HIDDEN APPS", accent) { HiddenVault.open(this) }.full())
+        }
+    }
+
+    private fun worldPage(accent: Int) {
         section("SCENE")
         body.addView(note("A pixel landscape behind your home screen. It slides as you swipe and follows the time of day."))
         for ((key, name) in SceneView.SCENES) {
@@ -300,87 +451,26 @@ class SettingsActivity : Activity() {
             }))
         }
 
-        section("ICON PACK")
-        val packs = IconPack.installed(this)
-        if (packs.isEmpty()) {
-            body.addView(note("No icon packs installed. Any pack made for Nova or similar launchers works; its icons get pixelated to match."))
-        } else {
-            body.addView(note("Icons from the pack, pixelated. Apps it doesn't cover keep their own."))
-            val current = prefs.iconPack.takeIf { p -> packs.any { it.first == p } } ?: ""
-            body.addView(choice("APPS' OWN ICONS", current.isEmpty()) { changed { prefs.iconPack = "" } }.full())
-            for ((pkg, name) in packs) {
-                body.addView(choice(name.uppercase(), current == pkg) { changed { prefs.iconPack = pkg } }.full())
-            }
-        }
-        body.addView(note("To change one app's icon or name, hold it on home and pick Edit name & icon."))
+        petSection()
 
-        section("HOME CLOCK")
-        row(listOf(
-            choice("ON", prefs.homeClock) { changed { prefs.homeClock = true } },
-            choice("OFF", !prefs.homeClock) { changed { prefs.homeClock = false } },
-        ))
+        trophiesSection()
+    }
 
-        section("ANIMATIONS")
-        body.addView(note("Smooth motion: things follow your finger and settle gently. Also off whenever your phone's \"remove animations\" is on."))
-        row(listOf(
-            choice("ON", prefs.animations) { changed { prefs.animations = true } },
-            choice("OFF", !prefs.animations) { changed { prefs.animations = false } },
-        ))
+    private fun soundPage(accent: Int) {
+        ringtonesSection(accent)
 
-        section("GESTURES")
-        body.addView(note("Swipe up on a folder to open its first app. Swipe up on an app to run a shortcut you pick (hold the app, then Swipe up action)."))
-        for ((label, get, set) in listOf(
-            Triple("SWIPE DOWN", { prefs.gestureDown }, { v: String -> prefs.gestureDown = v }),
-            Triple("DOUBLE-TAP", { prefs.gestureDouble }, { v: String -> prefs.gestureDouble = v; prefs.doubleTapLock = v == Gestures.LOCK }),
-            Triple("PINCH", { prefs.gesturePinch }, { v: String -> prefs.gesturePinch = v }),
-        )) {
-            val current = get()
-            val app = Gestures.appKey(current)
-            body.addView(Pixel.label(this, label, 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
-            body.addView(choice((if (app != null) "APP: ${appLabel(app)}" else Gestures.ACTIONS.firstOrNull { it.first == current }?.second ?: "Nothing").uppercase() + "  ▼", true) {
-                val entries = Gestures.ACTIONS.map { (key, name) -> name.uppercase() to { changed { set(key) } } } +
-                    ("AN APP..." to { pickApp { k -> changed { set(Gestures.app(k)) } } })
-                chooseFrom(label, entries)
-            }.full())
-        }
-        if (prefs.gestureDouble == Gestures.LOCK && !LockService.isEnabled(this)) {
-            body.addView(note("One more step: turn on bitlauncher in Accessibility. It's only used to lock the screen, and keeps fingerprint unlock working."))
-            body.addView(Pixel.button(this, "OPEN ACCESSIBILITY", accent) {
-                try {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } catch (e: Exception) {
-                    Pixel.say(this, "Open your phone's Settings, then Accessibility, and turn on bitlauncher.")
-                }
-            }.full())
-        }
+        hapticsSection(accent)
+    }
 
-        shiftSection(accent)
+    private fun switchesPage(accent: Int) {
+        togglesSection(accent)
+    }
 
+    private fun notifyPage(accent: Int) {
         notificationSection(accent)
+    }
 
-        section("APP DRAWER")
-        row(listOf(
-            choice("KEYBOARD ON OPEN", prefs.drawerKeyboard) { changed { prefs.drawerKeyboard = !prefs.drawerKeyboard } },
-        ))
-        body.addView(note("Search also does sums (12*8), conversions (5 km to mi), phone settings and the web."))
-        row(listOf(
-            choice("SEARCH CONTACTS", prefs.searchContacts) {
-                if (prefs.searchContacts) changed { prefs.searchContacts = false }
-                else if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    changed { prefs.searchContacts = true }
-                } else {
-                    requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
-                }
-            },
-        ))
-
-        val hidden = prefs.hidden
-        if (hidden.isNotEmpty()) {
-            section("HIDDEN APPS")
-            body.addView(note("${hidden.size} hidden, kept behind your fingerprint or PIN. They don't show in the drawer or search. You can also set a home gesture to open them."))
-            body.addView(Pixel.button(this, "SHOW HIDDEN APPS", accent) { HiddenVault.open(this) }.full())
-        }
-
+    private fun accountPage(accent: Int) {
         accountSection(accent)
 
         section("BACKUP")
@@ -393,6 +483,7 @@ class SettingsActivity : Activity() {
         section("ABOUT")
         body.addView(note("bitlauncher ${versionName()}. Part of the 128bit family. No ads. Nothing goes online unless you turn on weather or sign in to your 128bit account."))
     }
+
 
     private fun changed(change: () -> Unit) {
         val look = prefs.accent to prefs.theme
@@ -749,6 +840,11 @@ class SettingsActivity : Activity() {
 
     /** Scroll to a section further down (for switches that need setting up there). */
     private fun jumpTo(title: String) {
+        if (title !in sections) {
+            // It's on another page: open the page that has it.
+            val owner = pages.firstOrNull { p -> page = p.title; render(); title in sections } ?: return
+            page = owner.title
+        }
         val v = sections[title] ?: return
         scroller.post { scroller.smoothScrollTo(0, v.top) }
     }
@@ -800,27 +896,6 @@ class SettingsActivity : Activity() {
         body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         for (t in Toggles.FUN.filter { !it.sound }) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
         if (prefs.goldTrain) toggleRow("Gold train", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldTrain = v } }
-        body.addView(Pixel.label(this, "RINGTONES, ALARMS & CHIMES", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
-        body.addView(note("Chiptune ringtones, alarms and notification chimes. Tap one to hear it, then add them all to your phone and pick them in Android's Sound settings or your Clock app."))
-        for (kind in Chimes.Kind.values()) {
-            val tunes = Chimes.ALL.filter { it.kind == kind }
-            body.addView(note(kind.words.replaceFirstChar { it.uppercase() }))
-            for (three in tunes.chunked(3)) {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                for (t in three) row.addView(Pixel.button(this, t.name.uppercase(), accent) { Pixel.say(this, Chimes.preview(this, t)) },
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = Pixel.dpi(this@SettingsActivity, 4)
-                        bottomMargin = Pixel.dpi(this@SettingsActivity, 4)
-                    })
-                repeat(3 - three.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
-                body.addView(row)
-            }
-        }
-        body.addView(Pixel.button(this, "ADD ALL TO PHONE SOUNDS", accent) {
-            Chimes.stopPreview()
-            Pixel.say(this, Chimes.addToPhone(this))
-        }.full())
-
         body.addView(Pixel.label(this, "EVERYTHING ELSE", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         fun simple(title: String, on: Boolean, set: (Boolean) -> Unit) = toggleRow(title, null, on) { v -> changed { set(v) } }
         fun elsewhere(title: String, on: Boolean, where: String, off: () -> Unit) =
@@ -846,7 +921,72 @@ class SettingsActivity : Activity() {
         elsewhere("Search contacts", prefs.searchContacts, "APP DRAWER") { prefs.searchContacts = false }
         elsewhere("Search your files", prefs.searchFiles, "BITTER SEARCHER") { prefs.searchFiles = false }
         elsewhere("Shift mode schedule", prefs.shiftSchedule, "SHIFT MODE") { prefs.shiftSchedule = false }
+    }
 
+    /** Chiptune ringtones, alarms and chimes to hear and add to the phone. */
+    private fun ringtonesSection(accent: Int) {
+        section("RINGTONES, ALARMS & CHIMES")
+        body.addView(note("Chiptune ringtones, alarms and notification chimes. Tap one to hear it, then add them all to your phone and pick them in Android's Sound settings or your Clock app."))
+        for (kind in Chimes.Kind.values()) {
+            val tunes = Chimes.ALL.filter { it.kind == kind }
+            body.addView(note(kind.words.replaceFirstChar { it.uppercase() }))
+            for (three in tunes.chunked(3)) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (t in three) row.addView(Pixel.button(this, t.name.uppercase(), accent) { Pixel.say(this, Chimes.preview(this, t)) },
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = Pixel.dpi(this@SettingsActivity, 4)
+                        bottomMargin = Pixel.dpi(this@SettingsActivity, 4)
+                    })
+                repeat(3 - three.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+                body.addView(row)
+            }
+        }
+        body.addView(Pixel.button(this, "ADD ALL TO PHONE SOUNDS", accent) {
+            Chimes.stopPreview()
+            Pixel.say(this, Chimes.addToPhone(this))
+        }.full())
+    }
+
+    /** Eight buzz patterns, felt as you pick them, and where they play. */
+    private fun hapticsSection(accent: Int) {
+        section("HAPTICS")
+        body.addView(note("Little buzzes, each with its own rhythm. Tap one to feel it and pick it. Off keeps Android's own small tap."))
+        for (h in Haptics.ALL) {
+            body.addView(choice(h.name.uppercase(), prefs.hapticStyle == h.key) {
+                changed { prefs.hapticStyle = h.key }
+                if (!Haptics.play(this, h)) Pixel.say(this, "Couldn't buzz: this phone has no vibration, or touch vibration is off in its Sound settings.")
+            }.full())
+            body.addView(note(h.about))
+        }
+        body.addView(choice("OFF", prefs.hapticStyle == Haptics.OFF) { changed { prefs.hapticStyle = Haptics.OFF } }.full())
+        if (prefs.hapticStyle != Haptics.OFF) {
+            body.addView(Pixel.label(this, "BUZZ WHEN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
+            for (m in Haptics.Moment.values()) toggleRow(m.title, m.about, Haptics.momentOn(prefs, m)) { v -> changed { prefs.setToggle(m.key, v) } }
+        }
+    }
+
+    /** bitlauncher's own pixel status bar on home, in one of eight looks. */
+    private fun statusBarSection(accent: Int) {
+        section("STATUS BAR")
+        body.addView(note("A pixel status bar on your home screen: time, apps with notifications, do not disturb, Bluetooth, signal, wifi and battery. Tap it to open notifications. Inside other apps Android draws its own; a launcher can't change that."))
+        for (l in StatusBarLooks.ALL) {
+            body.addView(choice(l.name.uppercase(), prefs.statusBar == l.key) { changed { prefs.statusBar = l.key } }.full())
+            body.addView(note(l.about))
+        }
+        body.addView(choice("ANDROID'S OWN", prefs.statusBar == StatusBarLooks.OFF) { changed { prefs.statusBar = StatusBarLooks.OFF } }.full())
+        if (prefs.statusBar != StatusBarLooks.OFF) {
+            toggleRow("Battery percent", null, prefs.statusPercent) { v -> changed { prefs.statusPercent = v } }
+            if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                body.addView(note("To show 5G, LTE and so on next to the signal, Android asks you first on some phones. It's read on this phone only."))
+                body.addView(Pixel.button(this, "SHOW NETWORK TYPE", accent) {
+                    requestPermissions(arrayOf(android.Manifest.permission.READ_PHONE_STATE), REQ_PHONE)
+                }.full())
+            }
+            if (!NotificationHub.connected) body.addView(note("App icons for notifications need notification access, in LOCK & NOTIFICATIONS."))
+        }
+    }
+
+    private fun trophiesSection() {
         section("TROPHIES")
         val got = prefs.trophies
         body.addView(note("${got.size} of ${Trophies.ALL.size}. Earned on this phone, kept in your backup." + if (!Toggles.on(prefs, Toggles.TROPHIES)) " Achievements are off, so no new ones for now." else ""))
@@ -872,8 +1012,8 @@ class SettingsActivity : Activity() {
         section("PET")
         val kind = Pets.kind(prefs.petKind)
         val coat = Pets.coat(kind, prefs.petCoat)
-        body.addView(note(if (Toggles.on(prefs, Toggles.PET)) "Lives on your dock, jumps from app to app and plays with them. Switch it, or what it does, in TOGGLES."
-            else "The pet is off. Turn it on in TOGGLES."))
+        body.addView(note(if (Toggles.on(prefs, Toggles.PET)) "Lives on your dock, jumps from app to app and plays with them. Switch it, or what it does, in ALL SWITCHES."
+            else "The pet is off. Turn it on in ALL SWITCHES."))
         fun card(label: String, selected: Boolean, preview: View, onClick: () -> Unit): View = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -1138,6 +1278,11 @@ class SettingsActivity : Activity() {
             if (FileSearch.allowed(this)) changed { prefs.searchFiles = true } else Pixel.say(this, "Files stay out of search: bitlauncher wasn't allowed to see them.")
             return
         }
+        if (requestCode == REQ_PHONE) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) changed {}
+            else Pixel.say(this, "The network type stays hidden: bitlauncher wasn't allowed to read it.")
+            return
+        }
         if (requestCode == REQ_LOCATION) {
             if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) changed { prefs.weather = true }
             else Pixel.say(this, "Weather stays off: bitlauncher wasn't allowed a rough location.")
@@ -1156,5 +1301,9 @@ class SettingsActivity : Activity() {
         private const val REQ_HOME = 21
         private const val REQ_BACKUP = 22
         private const val REQ_RESTORE = 23
+        private const val REQ_PHONE = 26
+
+        /** Open Settings on one page, by its title. */
+        const val EXTRA_PAGE = "page"
     }
 }

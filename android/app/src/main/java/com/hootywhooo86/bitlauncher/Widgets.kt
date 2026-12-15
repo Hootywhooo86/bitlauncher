@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.os.Bundle
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import kotlin.math.abs
@@ -35,7 +34,7 @@ class PixelWidgetView(context: Context) : AppWidgetHostView(context) {
     private var longPressed = false
     private val longPress = Runnable {
         longPressed = true
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        Haptics.press(this)
         parent?.requestDisallowInterceptTouchEvent(true)
         onLongPress?.invoke(this)
     }

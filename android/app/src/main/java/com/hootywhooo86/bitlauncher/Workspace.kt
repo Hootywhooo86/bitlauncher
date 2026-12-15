@@ -160,7 +160,7 @@ class Workspace(context: Context) : ViewGroup(context) {
     private var longPressFired = false
     private val longPress = Runnable {
         longPressFired = true
-        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        Haptics.press(this)
         listener?.onEmptyLongPress(downX + scrollX, downY)
     }
 

@@ -74,10 +74,9 @@ class LauncherSmokeTest {
 
     @Test
     fun settingsRendersEveryGridSize() {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        val root = activity.window.decorView
+        val root = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "HOME SCREEN")).setup().get().window.decorView
         for (label in listOf("4 x 5", "5 x 6", "6 x 7", "7 x 9")) assertTrue(label, hasVisibleText(root, label))
-        assertTrue(hasVisibleText(root, "Free, always."))
+        assertTrue(hasVisibleText(Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "LOOK")).setup().get().window.decorView, "Free, always."))
     }
 
     @Test
@@ -175,11 +174,10 @@ class LauncherSmokeTest {
 
     @Test
     fun settingsOffersLockScreenAndNotificationAccess() {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        val root = activity.window.decorView
+        val root = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "LOCK & NOTIFICATIONS")).setup().get().window.decorView
         assertTrue(hasVisibleText(root, "LOCK SCREEN"))
         assertTrue(hasVisibleText(root, "ALLOW NOTIFICATION ACCESS"))
-        assertTrue(hasVisibleText(root, "ANIMATIONS"))
+        assertTrue(hasVisibleText(Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "LOOK")).setup().get().window.decorView, "ANIMATIONS"))
     }
 
     private fun findClock(v: View): PixelClockView? {

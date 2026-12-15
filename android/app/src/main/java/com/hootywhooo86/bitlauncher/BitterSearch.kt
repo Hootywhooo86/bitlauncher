@@ -54,6 +54,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
         val out = mutableListOf<DrawerView.Answer>()
         Search.calculate(query)?.let { out += DrawerView.Answer("= $it", "Calculator  ·  tap to copy") { copy(it) } }
         Search.convert(query)?.let { out += DrawerView.Answer("= $it", "Conversion  ·  tap to copy") { copy(it.substringBefore(' ')) } }
+        Search.worldTime(query, is24 = android.text.format.DateFormat.is24HourFormat(context))?.let { out += DrawerView.Answer(it, "World clock  ·  tap to copy") { copy(it) } }
         out += direct(query)
         val answered = out.firstOrNull()?.title?.startsWith("= ") == true
         if (!answered) {

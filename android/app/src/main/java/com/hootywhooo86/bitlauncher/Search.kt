@@ -166,6 +166,41 @@ object Search {
         add(listOf("c", "°c", "celsius"), Unit("temp", { it + 273.15 }, { it - 273.15 }, "°C"))
         add(listOf("f", "°f", "fahrenheit"), Unit("temp", { (it - 32) * 5 / 9 + 273.15 }, { (it - 273.15) * 9 / 5 + 32 }, "°F"))
         add(listOf("k", "kelvin"), Unit("temp", { it }, { it }, "K"))
+        add(listOf("m/s", "mps"), linear("speed", 3.6, "m/s"))
+        add(listOf("kn", "kt", "knot", "knots"), linear("speed", 1.852, "kn"))
+        add(listOf("tsp", "teaspoon", "teaspoons"), linear("volume", 0.00492892159375, "tsp"))
+        add(listOf("tbsp", "tablespoon", "tablespoons"), linear("volume", 0.01478676478125, "tbsp"))
+        add(listOf("st", "stone", "stones"), linear("mass", 6.35029318, "st"))
+        add(listOf("nmi"), linear("length", 1852.0, "nmi"))
+        // Data: decimal like phones and drives label them, plus the binary ones for the pedantic.
+        add(listOf("b", "byte", "bytes"), linear("data", 1.0, "B"))
+        add(listOf("kb", "kilobyte", "kilobytes"), linear("data", 1e3, "KB"))
+        add(listOf("mb", "megabyte", "megabytes"), linear("data", 1e6, "MB"))
+        add(listOf("gb", "gig", "gigs", "gigabyte", "gigabytes"), linear("data", 1e9, "GB"))
+        add(listOf("tb", "terabyte", "terabytes"), linear("data", 1e12, "TB"))
+        add(listOf("kib"), linear("data", 1024.0, "KiB"))
+        add(listOf("mib"), linear("data", 1048576.0, "MiB"))
+        add(listOf("gib"), linear("data", 1073741824.0, "GiB"))
+        add(listOf("tib"), linear("data", 1099511627776.0, "TiB"))
+        // Time.
+        add(listOf("s", "sec", "secs", "second", "seconds"), linear("time", 1.0, "s"))
+        add(listOf("min", "mins", "minute", "minutes"), linear("time", 60.0, "min"))
+        add(listOf("h", "hr", "hrs", "hour", "hours"), linear("time", 3600.0, "h"))
+        add(listOf("day", "days"), linear("time", 86400.0, "days"))
+        add(listOf("wk", "week", "weeks"), linear("time", 604800.0, "weeks"))
+        add(listOf("yr", "year", "years"), linear("time", 31557600.0, "years"))
+        // Area.
+        add(listOf("m2", "m²", "sqm"), linear("area", 1.0, "m²"))
+        add(listOf("km2", "km²"), linear("area", 1e6, "km²"))
+        add(listOf("ft2", "ft²", "sqft"), linear("area", 0.09290304, "ft²"))
+        add(listOf("ha", "hectare", "hectares"), linear("area", 10000.0, "ha"))
+        add(listOf("acre", "acres", "ac"), linear("area", 4046.8564224, "acres"))
+        // Energy and pressure.
+        add(listOf("kcal", "calorie", "calories", "cal"), linear("energy", 4.184, "kcal"))
+        add(listOf("kj", "kilojoule", "kilojoules"), linear("energy", 1.0, "kJ"))
+        add(listOf("psi"), linear("pressure", 6.894757293168, "psi"))
+        add(listOf("bar"), linear("pressure", 100.0, "bar"))
+        add(listOf("kpa"), linear("pressure", 1.0, "kPa"))
     }
 
     private val conversion = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([^\s\d][^\s]*)\s+(?:to|in|as|=)\s+([^\s]+)\s*$""")
@@ -178,6 +213,21 @@ object Search {
         if (from.kind != to.kind) return null
         val v = to.fromBase(from.toBase(m.groupValues[1].toDouble()))
         return "${format(Math.round(v * 100) / 100.0)} ${to.name}"
+    }
+
+    private val worldTimeAsk = Regex("""^\s*(?:what\s+)?time\s+(?:is\s+it\s+)?in\s+(.+?)\s*\??$""")
+
+    /**
+     * "time in tokyo": the time there now, from the phone's own time zone list. Null if it isn't
+     * that question or the place isn't a time zone city.
+     */
+    fun worldTime(q: String, now: Long = System.currentTimeMillis(), is24: Boolean = false): String? {
+        val place = worldTimeAsk.matchEntire(q.lowercase())?.groupValues?.get(1)?.trim()?.replace(' ', '_') ?: return null
+        if (place.length < 3) return null
+        val id = java.util.TimeZone.getAvailableIDs().firstOrNull { it.substringAfterLast('/').equals(place, ignoreCase = true) } ?: return null
+        val zone = java.util.TimeZone.getTimeZone(id)
+        val fmt = java.text.SimpleDateFormat(if (is24) "EEE HH:mm" else "EEE h:mm a", java.util.Locale.getDefault()).apply { timeZone = zone }
+        return "${fmt.format(java.util.Date(now))} in ${id.substringAfterLast('/').replace('_', ' ')}"
     }
 
     // ---------------------------------------------------------------- phone settings

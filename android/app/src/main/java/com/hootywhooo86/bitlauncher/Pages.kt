@@ -43,7 +43,7 @@ class PageThumb(context: Context, var picture: Bitmap?, var number: Int) : View(
     private val hold = Runnable {
         holding = true
         parent?.requestDisallowInterceptTouchEvent(true)
-        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        Haptics.press(this)
         onHold?.invoke()
     }
 

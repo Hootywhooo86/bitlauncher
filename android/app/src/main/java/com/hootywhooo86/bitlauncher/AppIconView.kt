@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -354,7 +353,7 @@ class AppIconView(context: Context) : View(context) {
     override fun performLongClick(): Boolean {
         longPressed = true
         parent?.requestDisallowInterceptTouchEvent(true)
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        Haptics.press(this)
         return super.performLongClick()
     }
 

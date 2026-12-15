@@ -296,9 +296,11 @@ class FunTest {
 
     @Test
     fun settingsHasEveryToggleInOnePlace() {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
-        idle()
-        val all = texts(activity.window.decorView)
+        val all = listOf("ALL SWITCHES", "SCENE, PET & WEATHER", "SOUNDS & HAPTICS").flatMap { page ->
+            val activity = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "$page")).setup().get()
+            idle()
+            texts(activity.window.decorView)
+        }
         assertTrue(all.any { it.equals("TOGGLES", ignoreCase = true) })
         for (t in Toggles.FUN) assertTrue(t.title, all.any { it.equals(t.title, ignoreCase = true) })
         for (k in Pets.ALL) assertTrue(k.name, all.any { it.equals(k.name, ignoreCase = true) })

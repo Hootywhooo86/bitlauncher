@@ -23,6 +23,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.ceil
@@ -34,6 +35,7 @@ class LauncherActivity : Activity() {
     private var mode = Shift.HOME
     private var layoutLoadedAt = System.currentTimeMillis()
     private lateinit var icons: IconCache
+    private lateinit var statusBar: StatusBarView
     private lateinit var usage: Usage
     private lateinit var scene: SceneView
     private lateinit var today: TodayView
@@ -299,6 +301,7 @@ class LauncherActivity : Activity() {
             override fun onPageChanged(page: Int) {
                 dots.current = page / workspace.panes
                 Sounds.play(this@LauncherActivity, "sfx_page", volume = 0.35f)
+                Haptics.buzz(this@LauncherActivity, Haptics.Moment.PAGE)
             }
 
             override fun onTodayDrag(px: Float) = dragToday(px)
@@ -409,6 +412,8 @@ class LauncherActivity : Activity() {
         folderView.onClose = { closeFolder() }
         root.addView(folderView, FrameLayout.LayoutParams(-1, -1))
 
+        statusBar = StatusBarView(this, icons) { openPhoneShade() }
+        root.addView(statusBar, FrameLayout.LayoutParams(-1, 1, Gravity.TOP))
         notePanel = NotificationPanel(this, icons) { openPhoneShade() }
         root.addView(notePanel, FrameLayout.LayoutParams(-1, -1))
         popupLayer = FrameLayout(this)
@@ -417,7 +422,8 @@ class LauncherActivity : Activity() {
         root.setOnApplyWindowInsetsListener { _, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                insetTop = bars.top
+                // With the pixel status bar on, Android's is hidden but its room is kept for ours.
+                insetTop = maxOf(bars.top, insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top)
                 insetBottom = bars.bottom
             } else {
                 @Suppress("DEPRECATION")
@@ -485,6 +491,7 @@ class LauncherActivity : Activity() {
         }
         pet.requestLayout()
         (removeBar.layoutParams as FrameLayout.LayoutParams).topMargin = insetTop
+        placeStatusBar()
 
         // Clock: 55% of a page's width, so each block is a whole number of pixels.
         val clockWidth = (paneW * 0.55f).toInt()
@@ -1648,6 +1655,7 @@ class LauncherActivity : Activity() {
     private fun settleDrawer(target: Float, velocity: Float) {
         drawerAnim?.cancel()
         val from = drawerProgress()
+        if (target == 1f && from < 1f) Haptics.buzz(this, Haptics.Moment.DRAWER)
         val done = {
             if (target == 0f) {
                 drawer.visibility = View.GONE
@@ -1765,6 +1773,48 @@ class LauncherActivity : Activity() {
         card = PopupCard(this, icons, note, prefs.accent) { popupLayer.removeView(card) }
         popupLayer.addView(card, FrameLayout.LayoutParams(minOf(root.width - Pixel.dpi(this, 20), Pixel.dpi(this, 480)).coerceAtLeast(1), -2, Gravity.CENTER_HORIZONTAL))
         card.show()
+    }
+
+    /** Our pixel status bar in the system bar's place, or Android's own when it's off. */
+    private fun placeStatusBar() {
+        val look = StatusBarLooks.look(prefs.statusBar)
+        statusBar.visibility = if (look != null && insetTop > 0) View.VISIBLE else View.GONE
+        (statusBar.layoutParams as FrameLayout.LayoutParams).height = insetTop.coerceAtLeast(1)
+        statusBar.requestLayout()
+        if (look != null) {
+            statusBar.look = look
+            statusBar.accent = prefs.accent
+            statusBar.showPercent = prefs.statusPercent
+        }
+        hideSystemStatusBar(look != null)
+    }
+
+    private fun hideSystemStatusBar(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= 28 && window.attributes.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+            // Draw beside the camera cutout too, like the system bar does.
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            val c = window.insetsController ?: return
+            if (hide) {
+                // A swipe from the top edge still brings Android's bar back for a moment.
+                c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                c.hide(WindowInsets.Type.statusBars())
+            } else c.show(WindowInsets.Type.statusBars())
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = window.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (hide) flags or View.SYSTEM_UI_FLAG_FULLSCREEN else flags and View.SYSTEM_UI_FLAG_FULLSCREEN.inv()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Dialogs and the shade can bring Android's bar back; put ours back in charge.
+        if (hasFocus && ::statusBar.isInitialized) hideSystemStatusBar(StatusBarLooks.look(prefs.statusBar) != null)
     }
 
     @Suppress("WrongConstant")
