@@ -154,8 +154,13 @@ class KeyboardTest {
 
     @Test
     fun everyLookDrawsAndTheSheetIsSaved() {
-        assertEquals(4, KeyboardLooks.ALL.size)
+        assertEquals(5, KeyboardLooks.ALL.size)
         val prefs = Prefs(ctx)
+        prefs.kbColors = intArrayOf(0xFF102030.toInt(), 0xFF305070.toInt(), 0xFFFFEEDD.toInt(), 0xFF203040.toInt(), 0xFFFF8800.toInt())
+        assertEquals(0xFFFF8800.toInt(), prefs.kbColors!![4])
+        val mine = KeyboardLooks.palette("custom", 0, prefs.kbColors)
+        assertEquals(0xFF102030.toInt(), mine.bg)
+        assertEquals(0xFFFF8800.toInt(), mine.enter)
         val shots = KeyboardLooks.ALL.map { look ->
             prefs.kbLook = look.key
             val r = rig()
@@ -170,6 +175,80 @@ class KeyboardTest {
         for (s in shots) { c.drawBitmap(s, 0f, y, null); y += s.height + 16 }
         System.getenv("SHOT_DIR")?.let { dir -> File(dir, "keyboards.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         prefs.kbLook = "classic"
+        prefs.kbColors = null
+    }
+
+    /** A rig with the real word list already loaded, so word help is on from the first key. */
+    private fun wordRig(): Rig {
+        val r = rig()
+        r.board.typist.words = WordList(File("src/main/assets/keyboard/en_words.txt").readLines()
+            .filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.substringBefore(' ') to it.substringAfter(' ').toFloat() })
+        return r
+    }
+
+    @Test
+    fun autocorrectsOnSpaceAndBackspaceUndoesIt() {
+        val r = wordRig()
+        val t = r.board.typist
+        for (c in "teh") t.type(c.toString())
+        assertEquals("Teh", r.box.text.toString())
+        assertTrue(t.bar.toString(), "The" in t.bar)
+        t.type(" ")
+        assertEquals("The ", r.box.text.toString())
+        for (c in "becuase") t.type(c.toString())
+        t.type(",")
+        assertEquals("The because,", r.box.text.toString())
+        // Backspace straight after puts back what was typed, and learns it.
+        t.delete()
+        assertEquals("The becuase", r.box.text.toString())
+        assertTrue(t.words!!.known("becuase"))
+        // Now it's learned, it stays as typed.
+        for (c in " becuase ") t.type(c.toString())
+        assertEquals("The becuase becuase ", r.box.text.toString())
+        // A password box gets no word help at all.
+        val pw = rig(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        pw.board.typist.words = r.board.typist.words
+        for (c in "teh ") pw.board.typist.type(c.toString())
+        assertEquals("teh ", pw.box.text.toString())
+    }
+
+    @Test
+    fun tappingASuggestionPutsItIn() {
+        val r = wordRig()
+        val t = r.board.typist
+        for (c in "keyb") t.type(c.toString())
+        assertTrue(t.bar.toString(), t.bar.any { it.equals("keyboard", true) })
+        t.pick(t.bar.indexOfFirst { it.equals("keyboard", true) })
+        assertEquals("Keyboard ", r.box.text.toString())
+    }
+
+    @Test
+    fun swipingThroughLettersTypesAWord() {
+        val r = wordRig()
+        r.board.typist.shift = Typist.Shift.OFF
+        fun swipe(word: String) {
+            val pts = word.map { r.board.centreOf(KeyKind.CHAR, it.toString()) ?: error("no $it") }
+            val t0 = SystemClock.uptimeMillis()
+            var t = t0
+            r.board.dispatchTouchEvent(MotionEvent.obtain(t0, t, MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second, 0))
+            for (i in 1 until pts.size) for (s in 1..8) {
+                val f = s / 8f
+                t += 12
+                r.board.dispatchTouchEvent(MotionEvent.obtain(t0, t, MotionEvent.ACTION_MOVE,
+                    pts[i - 1].first + (pts[i].first - pts[i - 1].first) * f, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * f, 0))
+            }
+            r.board.dispatchTouchEvent(MotionEvent.obtain(t0, t + 10, MotionEvent.ACTION_UP, pts.last().first, pts.last().second, 0))
+            idle()
+        }
+        swipe("hello")
+        swipe("world")
+        assertEquals("hello world", r.box.text.toString())
+        // The swipe trail and strip draw without trouble.
+        val b = Bitmap.createBitmap(r.board.width, r.board.height, Bitmap.Config.ARGB_8888)
+        r.board.draw(Canvas(b))
+        for (c in " keyb") r.board.typist.type(c.toString())
+        r.board.draw(Canvas(b))
+        System.getenv("SHOT_DIR")?.let { dir -> File(dir, "suggest.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 
     @Test

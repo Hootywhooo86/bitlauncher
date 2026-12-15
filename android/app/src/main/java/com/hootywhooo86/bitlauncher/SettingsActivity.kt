@@ -480,7 +480,7 @@ class SettingsActivity : Activity() {
         body.addView(note(when {
             chosen -> "It's your keyboard now. Try it in the box below."
             on -> "Turned on. One more step: switch to it."
-            else -> "Two steps: turn it on in Android's keyboard list, then switch to it. Android warns that a keyboard could collect what you type; this one never goes online and keeps nothing you type."
+            else -> "Two steps: turn it on in Android's keyboard list, then switch to it. Android warns that a keyboard could collect what you type; this one never goes online and never keeps sentences or anything from password boxes."
         }))
         if (!on) body.addView(Pixel.button(this, "1. TURN IT ON", accent) {
             try {
@@ -509,6 +509,18 @@ class SettingsActivity : Activity() {
             body.addView(choice(l.name.uppercase(), prefs.kbLook == l.key) { changed { prefs.kbLook = l.key } }.full())
             body.addView(note(l.about))
         }
+        if (prefs.kbLook == "custom") {
+            body.addView(note("Tap a part to pick its colour."))
+            val cols = prefs.kbColors ?: KeyboardLooks.defaults(accent)
+            KeyboardLooks.PARTS.forEachIndexed { i, part ->
+                body.addView(Pixel.button(this, "${part.uppercase()}  ${Colors.hex(cols[i])}", cols[i]) {
+                    PixelColorPicker(this, part, cols[i]) { c ->
+                        changed { prefs.kbColors = cols.copyOf().also { it[i] = c } }
+                    }.show()
+                }.full())
+            }
+            body.addView(Pixel.button(this, "START OVER FROM CLASSIC", accent) { changed { prefs.kbColors = null } }.full())
+        }
 
         section("KEY BUZZ")
         body.addView(note("What you feel on every key. Tap one to feel it. Short ones suit fast typing best."))
@@ -529,6 +541,22 @@ class SettingsActivity : Activity() {
         toggleRow("Key pop-ups", "The letter jumps up above your finger.", prefs.kbPopups) { v -> changed { prefs.kbPopups = v } }
         toggleRow("Capitals automatically", "At the start of sentences, where the app asks for it.", prefs.kbAutoCap) { v -> changed { prefs.kbAutoCap = v } }
         toggleRow("Double space for full stop", null, prefs.kbDoubleSpace) { v -> changed { prefs.kbDoubleSpace = v } }
+
+        section("WORDS")
+        toggleRow("Swipe typing", "Slide your finger through the letters of a word without lifting.", prefs.kbSwipe) { v -> changed { prefs.kbSwipe = v } }
+        toggleRow("Swipe trail", "A fading pixel trail follows your finger.", prefs.kbTrail) { v -> changed { prefs.kbTrail = v } }
+        toggleRow("Word suggestions", "Three words above the keys. Tap one to put it in.", prefs.kbSuggest) { v -> changed { prefs.kbSuggest = v } }
+        toggleRow("Autocorrect", "Fixes a typo when you press space. Press delete straight after to undo it, and it learns that word.", prefs.kbAutocorrect) { v -> changed { prefs.kbAutocorrect = v } }
+        toggleRow("Learn new words", "Words you type that aren't in the dictionary, like names. Single words only, never sentences. Kept on this phone, left out of backups.", prefs.kbLearn) { v -> changed { prefs.kbLearn = v } }
+        val learned = prefs.kbLearned.size
+        if (learned > 0) body.addView(Pixel.button(this, "FORGET LEARNED WORDS ($learned)", accent) {
+            changed {
+                prefs.kbLearned = emptyMap()
+                WordList.peek()?.setLearned(emptyMap())
+            }
+            Pixel.say(this, "Forgot $learned learned words.")
+        }.full())
+        body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
         body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf("SHORT", "NORMAL", "TALL").mapIndexed { i, label -> choice(label, prefs.kbHeight == i) { changed { prefs.kbHeight = i } } })
     }

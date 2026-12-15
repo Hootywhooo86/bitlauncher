@@ -264,6 +264,37 @@ class Prefs(context: Context) {
     var kbDoubleSpace: Boolean
         get() = sp.getBoolean("kbDoubleSpace", true)
         set(v) = sp.edit().putBoolean("kbDoubleSpace", v).apply()
+    var kbSuggest: Boolean
+        get() = sp.getBoolean("kbSuggest", true)
+        set(v) = sp.edit().putBoolean("kbSuggest", v).apply()
+    var kbAutocorrect: Boolean
+        get() = sp.getBoolean("kbAutocorrect", true)
+        set(v) = sp.edit().putBoolean("kbAutocorrect", v).apply()
+    var kbLearn: Boolean
+        get() = sp.getBoolean("kbLearn", true)
+        set(v) = sp.edit().putBoolean("kbLearn", v).apply()
+    var kbSwipe: Boolean
+        get() = sp.getBoolean("kbSwipe", true)
+        set(v) = sp.edit().putBoolean("kbSwipe", v).apply()
+    var kbTrail: Boolean
+        get() = sp.getBoolean("kbTrail", true)
+        set(v) = sp.edit().putBoolean("kbTrail", v).apply()
+    /** "Your colours": background, keys, letters, special keys, Enter. Null until you pick. */
+    var kbColors: IntArray?
+        get() = sp.getString("kbColors", null)?.split(',')?.mapNotNull { it.toLongOrNull()?.toInt() }?.takeIf { it.size == 5 }?.toIntArray()
+        set(v) = sp.edit().putString("kbColors", v?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() }).apply()
+    /**
+     * Words the keyboard learned from you, with counts. Kept on this phone only and left out of
+     * backups on purpose: it's a list of things you typed.
+     */
+    var kbLearned: Map<String, Int>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("kbLearned", "{}")!!)
+            o.keys().asSequence().associateWith { o.optInt(it, 1) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        set(v) = sp.edit().putString("kbLearned", org.json.JSONObject(v as Map<*, *>).toString()).apply()
 
     var searchSuggest: Boolean
         get() = sp.getBoolean("searchSuggest", false)
@@ -480,6 +511,12 @@ class Prefs(context: Context) {
         .put("kbHeight", kbHeight)
         .put("kbAutoCap", kbAutoCap)
         .put("kbDoubleSpace", kbDoubleSpace)
+        .put("kbSuggest", kbSuggest)
+        .put("kbAutocorrect", kbAutocorrect)
+        .put("kbLearn", kbLearn)
+        .put("kbSwipe", kbSwipe)
+        .put("kbTrail", kbTrail)
+        .put("kbColors", kbColors?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() } ?: "")
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
         .put("iconMotion", iconMotion)
@@ -549,6 +586,12 @@ class Prefs(context: Context) {
         kbHeight = o.optInt("kbHeight", kbHeight)
         kbAutoCap = o.optBoolean("kbAutoCap", kbAutoCap)
         kbDoubleSpace = o.optBoolean("kbDoubleSpace", kbDoubleSpace)
+        kbSuggest = o.optBoolean("kbSuggest", kbSuggest)
+        kbAutocorrect = o.optBoolean("kbAutocorrect", kbAutocorrect)
+        kbLearn = o.optBoolean("kbLearn", kbLearn)
+        kbSwipe = o.optBoolean("kbSwipe", kbSwipe)
+        kbTrail = o.optBoolean("kbTrail", kbTrail)
+        o.optString("kbColors", "").split(',').mapNotNull { it.toLongOrNull()?.toInt() }.takeIf { it.size == 5 }?.let { kbColors = it.toIntArray() }
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
         iconMotion = o.optString("iconMotion", iconMotion)
