@@ -76,7 +76,11 @@ class KeyboardTest {
         assertEquals("asdfghjkl", rows[3].keys.joinToString("") { it.text })
         assertEquals(KeyKind.SHIFT, rows[4].keys.first().kind)
         assertEquals(KeyKind.BACK, rows[4].keys.last().kind)
-        assertEquals(listOf(KeyKind.SYM, KeyKind.CHAR, KeyKind.GLOBE, KeyKind.SPACE, KeyKind.CHAR, KeyKind.ENTER), rows[5].keys.map { it.kind })
+        assertEquals(listOf(KeyKind.SYM, KeyKind.CHAR, KeyKind.EMOJI, KeyKind.GLOBE, KeyKind.SPACE, KeyKind.CHAR, KeyKind.ENTER), rows[5].keys.map { it.kind })
+        // Every page is as tall as the letters, so switching never makes the keyboard jump.
+        val tall = KeyLayouts.rows(KeyLayouts.Mode.LETTERS, KeyLayouts.Field.TEXT, true).sumOf { it.h.toDouble() }
+        for (mode in listOf(KeyLayouts.Mode.EMOJI, KeyLayouts.Mode.CLIPS, KeyLayouts.Mode.SYMBOLS))
+            assertEquals("$mode", tall, KeyLayouts.rows(mode, KeyLayouts.Field.TEXT, true).sumOf { it.h.toDouble() }, 0.001)
         // Every row of every page fills the width exactly, so nothing hangs off the edge.
         for (mode in KeyLayouts.Mode.values()) for (field in KeyLayouts.Field.values()) for (g in listOf(true, false))
             for (r in KeyLayouts.rows(mode, field, g)) assertEquals("$mode $field", 10f, r.keys.sumOf { it.w.toDouble() }.toFloat() + r.inset * 2, 0.001f)
@@ -156,6 +160,7 @@ class KeyboardTest {
     fun everyLookDrawsAndTheSheetIsSaved() {
         assertEquals(5, KeyboardLooks.ALL.size)
         val prefs = Prefs(ctx)
+        prefs.kbSplit = "off"
         prefs.kbColors = intArrayOf(0xFF102030.toInt(), 0xFF305070.toInt(), 0xFFFFEEDD.toInt(), 0xFF203040.toInt(), 0xFFFF8800.toInt())
         assertEquals(0xFFFF8800.toInt(), prefs.kbColors!![4])
         val mine = KeyboardLooks.palette("custom", 0, prefs.kbColors)
@@ -176,6 +181,7 @@ class KeyboardTest {
         System.getenv("SHOT_DIR")?.let { dir -> File(dir, "keyboards.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         prefs.kbLook = "classic"
         prefs.kbColors = null
+        prefs.kbSplit = "auto"
     }
 
     /** A rig with the real word list already loaded, so word help is on from the first key. */
@@ -252,6 +258,109 @@ class KeyboardTest {
         for (c in " keyb") r.board.typist.type(c.toString())
         r.board.draw(Canvas(b))
         System.getenv("SHOT_DIR")?.let { dir -> File(dir, "suggest.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    private fun shot(r: Rig, name: String) {
+        val b = Bitmap.createBitmap(r.board.width, r.board.height, Bitmap.Config.ARGB_8888)
+        r.board.draw(Canvas(b))
+        System.getenv("SHOT_DIR")?.let { dir -> File(dir, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
+    @Test
+    fun emojiPageTypesEmojiAndRemembersThem() {
+        val prefs = Prefs(ctx)
+        prefs.kbEmojiRecent = emptyList()
+        val r = rig()
+        tap(r.board, KeyKind.CHAR, "h"); tap(r.board, KeyKind.CHAR, "i")
+        tap(r.board, KeyKind.EMOJI)
+        assertEquals(KeyLayouts.Mode.EMOJI, r.board.typist.mode)
+        assertEquals(1, r.board.emojiTab) // nothing recent yet: smileys
+        // The first emoji in the grid sits at its top left.
+        val (gx, gy) = r.board.centreOf(KeyKind.EMOJI_GRID)!!
+        val grid = r.board.keysShown().indexOfFirst { it.kind == KeyKind.EMOJI_GRID }
+        assertTrue(grid >= 0)
+        val t = SystemClock.uptimeMillis()
+        val x = 20f
+        val y = gy - (r.board.height * 0.3f)
+        r.board.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+        r.board.dispatchTouchEvent(MotionEvent.obtain(t, t + 30, MotionEvent.ACTION_UP, x, y, 0))
+        assertTrue(gx > 0)
+        val typed = r.box.text.toString()
+        assertTrue(typed, typed.startsWith("Hi") && typed.length > 2)
+        val emoji = typed.substring(2)
+        assertEquals(listOf(emoji), prefs.kbEmojiRecent)
+        shot(r, "emoji.png")
+        // Backspace takes the whole emoji off, not half of it.
+        tap(r.board, KeyKind.BACK)
+        assertEquals("Hi", r.box.text.toString())
+        // Recents and the tabs.
+        tap(r.board, KeyKind.EMOJI_TAB, "3")
+        assertEquals(3, r.board.emojiTab)
+        tap(r.board, KeyKind.ABC)
+        assertEquals(KeyLayouts.Mode.LETTERS, r.board.typist.mode)
+        tap(r.board, KeyKind.EMOJI)
+        assertEquals(0, r.board.emojiTab)
+        assertEquals(8, Emoji.CATEGORIES.size)
+        for (c in Emoji.CATEGORIES.drop(1)) assertTrue(c.name, c.list.size > 50 && c.list.none { it.isBlank() })
+        prefs.kbEmojiRecent = emptyList()
+    }
+
+    @Test
+    fun clipboardStripPastesAndForgets() {
+        Clips.clear()
+        val r = rig()
+        Clips.add("see you at 7", now = SystemClock.elapsedRealtime())
+        assertNotNull(Clips.fresh())
+        // The latest copy is the chip in the middle of the strip.
+        val (sx, sy) = r.board.centreOf(KeyKind.SUGGEST)!!
+        shot(r, "clipchip.png")
+        val t = SystemClock.uptimeMillis()
+        r.board.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, sx, sy, 0))
+        r.board.dispatchTouchEvent(MotionEvent.obtain(t, t + 30, MotionEvent.ACTION_UP, sx, sy, 0))
+        assertEquals("See you at 7".lowercase(), r.box.text.toString().lowercase())
+        assertEquals(null, Clips.fresh()) // pasted: off the strip
+        // The clipboard page lists every copy, newest first; secrets show as dots.
+        Clips.add("12345678", sensitive = true)
+        assertEquals("\u2022".repeat(8), Clips.preview(Clips.all().first()))
+        Clips.add("second")
+        assertEquals(listOf("second", "12345678", "see you at 7"), Clips.all().map { it.text })
+        r.board.typist.mode = KeyLayouts.Mode.CLIPS
+        r.board.requestLayout(); r.board.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.AT_MOST)); r.board.layout(0, r.board.top, 1080, r.board.top + r.board.measuredHeight)
+        shot(r, "clips.png")
+        tap(r.board, KeyKind.CLEAR)
+        assertTrue(Clips.all().isEmpty())
+        repeat(30) { Clips.add("clip $it") }
+        assertEquals(Clips.MAX, Clips.all().size)
+        Clips.clear()
+    }
+
+    @Test
+    fun splitKeysWhenWide() {
+        val prefs = Prefs(ctx)
+        prefs.kbSplit = "on"
+        val r = rig()
+        assertTrue(r.board.splitNow())
+        val t = r.board.centreOf(KeyKind.CHAR, "t")!!.first
+        val y = r.board.centreOf(KeyKind.CHAR, "y")!!.first
+        val q = r.board.centreOf(KeyKind.CHAR, "q")!!.first
+        val w = r.board.centreOf(KeyKind.CHAR, "w")!!.first
+        // A gap down the middle, much wider than the step between neighbours.
+        assertTrue("t=$t y=$y", y - t > (w - q) * 2)
+        // Typing still works on both halves.
+        tap(r.board, KeyKind.CHAR, "t"); tap(r.board, KeyKind.CHAR, "y")
+        assertEquals("Ty", r.box.text.toString())
+        shot(r, "split.png")
+        prefs.kbSplit = "off"
+        assertFalse(rig().board.splitNow())
+        prefs.kbSplit = "auto"
+        val auto = rig()
+        assertFalse(auto.board.splitNow()) // a phone held upright: one piece
+        // Fold-open width: splits by itself.
+        val wide = Pixel.dpi(ctx, 760)
+        auto.board.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(4000, View.MeasureSpec.AT_MOST))
+        auto.board.layout(0, 0, wide, auto.board.measuredHeight)
+        assertTrue(auto.board.splitNow())
+        shot(auto, "split-fold.png")
     }
 
     @Test

@@ -557,6 +557,18 @@ class SettingsActivity : Activity() {
             Pixel.say(this, "Forgot $learned learned words.")
         }.full())
         body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
+
+        section("EMOJI AND CLIPBOARD")
+        body.addView(note("Tap the smiley key, or the smiley on the strip above the keys, for emoji. The clipboard sits at the other end of the strip."))
+        toggleRow("Pixel emoji", "Emoji drawn as chunky pixels to match the keys. What you send is a normal emoji either way.", prefs.kbPixelEmoji) { v -> changed { prefs.kbPixelEmoji = v } }
+        toggleRow("Clipboard", "Your latest copy on the strip, one tap to paste, and your last 20 copies on the clipboard page. Kept in memory only: never saved, never backed up, gone when the phone restarts. Copies Android marks as secret show as dots.", prefs.kbClipboard) { v ->
+            changed { prefs.kbClipboard = v }
+            if (!v) Clips.clear()
+        }
+
+        section("SPLIT KEYS")
+        body.addView(note("Splits the letters in two with a gap in the middle, so each thumb has its own half. AUTO splits when the keyboard is wide: your Fold open, or a phone on its side."))
+        row(listOf("AUTO" to "auto", "ALWAYS" to "on", "NEVER" to "off").map { (label, v) -> choice(label, prefs.kbSplit == v) { changed { prefs.kbSplit = v } } })
         body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf("SHORT", "NORMAL", "TALL").mapIndexed { i, label -> choice(label, prefs.kbHeight == i) { changed { prefs.kbHeight = i } } })
     }

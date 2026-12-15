@@ -279,6 +279,19 @@ class Prefs(context: Context) {
     var kbTrail: Boolean
         get() = sp.getBoolean("kbTrail", true)
         set(v) = sp.edit().putBoolean("kbTrail", v).apply()
+    var kbClipboard: Boolean
+        get() = sp.getBoolean("kbClipboard", true)
+        set(v) = sp.edit().putBoolean("kbClipboard", v).apply()
+    var kbPixelEmoji: Boolean
+        get() = sp.getBoolean("kbPixelEmoji", true)
+        set(v) = sp.edit().putBoolean("kbPixelEmoji", v).apply()
+    /** "auto" splits the keys when the keyboard is wide; "on" always; "off" never. */
+    var kbSplit: String
+        get() = sp.getString("kbSplit", "auto") ?: "auto"
+        set(v) = sp.edit().putString("kbSplit", v).apply()
+    var kbEmojiRecent: List<String>
+        get() = sp.getString("kbEmojiRecent", "")!!.split(' ').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("kbEmojiRecent", v.joinToString(" ")).apply()
     /** "Your colours": background, keys, letters, special keys, Enter. Null until you pick. */
     var kbColors: IntArray?
         get() = sp.getString("kbColors", null)?.split(',')?.mapNotNull { it.toLongOrNull()?.toInt() }?.takeIf { it.size == 5 }?.toIntArray()
@@ -516,6 +529,9 @@ class Prefs(context: Context) {
         .put("kbLearn", kbLearn)
         .put("kbSwipe", kbSwipe)
         .put("kbTrail", kbTrail)
+        .put("kbClipboard", kbClipboard)
+        .put("kbPixelEmoji", kbPixelEmoji)
+        .put("kbSplit", kbSplit)
         .put("kbColors", kbColors?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() } ?: "")
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
@@ -591,6 +607,9 @@ class Prefs(context: Context) {
         kbLearn = o.optBoolean("kbLearn", kbLearn)
         kbSwipe = o.optBoolean("kbSwipe", kbSwipe)
         kbTrail = o.optBoolean("kbTrail", kbTrail)
+        kbClipboard = o.optBoolean("kbClipboard", kbClipboard)
+        kbPixelEmoji = o.optBoolean("kbPixelEmoji", kbPixelEmoji)
+        kbSplit = o.optString("kbSplit", kbSplit)
         o.optString("kbColors", "").split(',').mapNotNull { it.toLongOrNull()?.toInt() }.takeIf { it.size == 5 }?.let { kbColors = it.toIntArray() }
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
