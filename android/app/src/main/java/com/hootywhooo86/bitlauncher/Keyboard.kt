@@ -380,13 +380,15 @@ class Typist(private val host: KeyHost) {
             return
         }
         val ender = t.length == 1 && t[0] in ENDERS
+        val hadWord = word.isNotEmpty()
         val fixed = finishWord(autocorrect = ender)
         phantomSpace = false
         if (smartSpace && t.length == 1 && t[0] in ".,!?;:") {
             // "word ," becomes "word, ".
             if (ic.getTextBeforeCursor(1, 0)?.toString() == " ") ic.deleteSurroundingText(1, 0)
             ic.commitText("$t ", 1)
-            smartSpace = false
+            // "word!! " and "word... " keep hugging the word.
+            smartSpace = t[0] in "!?."
             if (fixed != null) undo = Triple(fixed.first, fixed.second, "$t ")
             recap()
             refreshBar()
@@ -408,6 +410,8 @@ class Typist(private val host: KeyHost) {
         ic.commitText(t, 1)
         undo = if (fixed != null && ender) Triple(fixed.first, fixed.second, t) else null
         lastSpace = if (t == " ") now else 0
+        // A space straight after a word: punctuation next tucks in against the word, like Gboard.
+        smartSpace = t == " " && hadWord
         if (shift == Shift.ONCE) shift = Shift.OFF
         // A space in the symbols page drops back to letters, like most keyboards.
         if (t == " " && mode != KeyLayouts.Mode.LETTERS && mode != KeyLayouts.Mode.NUMBERS) mode = KeyLayouts.Mode.LETTERS

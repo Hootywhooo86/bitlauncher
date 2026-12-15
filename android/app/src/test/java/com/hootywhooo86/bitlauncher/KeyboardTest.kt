@@ -205,6 +205,9 @@ class KeyboardTest {
         // Now it's learned, it stays as typed.
         for (c in " becuase ") t.type(c.toString())
         assertEquals("The becuase becuase ", r.box.text.toString())
+        // Punctuation after a space tucks in against the word.
+        for (c in "wow !!!") t.type(c.toString())
+        assertEquals("The becuase becuase wow!!! ", r.box.text.toString())
         // A password box gets no word help at all.
         val pw = rig(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         pw.board.typist.words = r.board.typist.words
