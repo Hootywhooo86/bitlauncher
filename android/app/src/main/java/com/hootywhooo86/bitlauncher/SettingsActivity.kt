@@ -132,6 +132,7 @@ class SettingsActivity : Activity() {
         Page("LOOK", "Accent colour, theme, icons and animation.") { lookPage(it) },
         Page("DRAWER & SEARCH", "Bitter Searcher, the app drawer and hidden apps.") { searchPage(it) },
         Page("SCENE, PET & WEATHER", "The world behind your apps, and who lives in it.") { worldPage(it) },
+        Page("KEYBOARD", "The pixel keyboard: looks, buzz and clicks.") { keyboardPage(it) },
         Page("SOUNDS & HAPTICS", "Ringtones, chimes and buzzes.") { soundPage(it) },
         Page("ALL SWITCHES", "Every on and off switch, together.") { switchesPage(it) },
         Page("LOCK & NOTIFICATIONS", "Pixel lock screen, dots and notification access.") { notifyPage(it) },
@@ -459,6 +460,77 @@ class SettingsActivity : Activity() {
         ringtonesSection(accent)
 
         hapticsSection(accent)
+    }
+
+    private fun keyboardOn(): Boolean = try {
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java).enabledInputMethodList
+            .any { it.packageName == packageName && it.serviceName.endsWith("PixelKeyboard") }
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun keyboardChosen(): Boolean =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.let { it.startsWith(packageName) && it.endsWith("PixelKeyboard") } == true
+
+    /** The pixel keyboard: getting it on, trying it, and how it looks, buzzes and clicks. */
+    private fun keyboardPage(accent: Int) {
+        section("PIXEL KEYBOARD")
+        val on = keyboardOn()
+        val chosen = keyboardChosen()
+        body.addView(note(when {
+            chosen -> "It's your keyboard now. Try it in the box below."
+            on -> "Turned on. One more step: switch to it."
+            else -> "Two steps: turn it on in Android's keyboard list, then switch to it. Android warns that a keyboard could collect what you type; this one never goes online and keeps nothing you type."
+        }))
+        if (!on) body.addView(Pixel.button(this, "1. TURN IT ON", accent) {
+            try {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            } catch (e: Exception) {
+                Pixel.say(this, "Open your phone's Settings, then System, Keyboard, On-screen keyboard, and turn on bitlauncher pixel keyboard.")
+            }
+        }.full())
+        if (!chosen) body.addView(Pixel.button(this, if (on) "SWITCH TO IT" else "2. SWITCH TO IT", accent) {
+            if (!keyboardOn()) Pixel.say(this, "Turn it on first, in step 1.")
+            else getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+        }.full())
+        body.addView(android.widget.EditText(this).apply {
+            hint = "Try typing here"
+            setTextColor(Pixel.INK)
+            setHintTextColor(Pixel.MUTED)
+            background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED)
+            val p = Pixel.dpi(context, 12)
+            setPadding(p, p, p, p)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Pixel.dpi(this@SettingsActivity, 10) })
+        body.addView(note("Hold a letter for accents, hold full stop for punctuation, slide along space to move the cursor, hold space to change keyboard, and hold comma for these settings. Password boxes get no pop-ups and no clicks."))
+
+        section("KEYBOARD LOOK")
+        for (l in KeyboardLooks.ALL) {
+            body.addView(choice(l.name.uppercase(), prefs.kbLook == l.key) { changed { prefs.kbLook = l.key } }.full())
+            body.addView(note(l.about))
+        }
+
+        section("KEY BUZZ")
+        body.addView(note("What you feel on every key. Tap one to feel it. Short ones suit fast typing best."))
+        val mine = Haptics.style(prefs.hapticStyle)
+        body.addView(choice("MATCH MY HAPTICS" + (mine?.let { " (${it.name.uppercase()})" } ?: " (ANDROID TAP)"), prefs.kbHaptic == "match") {
+            changed { prefs.kbHaptic = "match" }
+            mine?.let { Haptics.play(this, it) }
+        }.full())
+        for (h in Haptics.ALL) body.addView(choice(h.name.uppercase(), prefs.kbHaptic == h.key) {
+            changed { prefs.kbHaptic = h.key }
+            if (!Haptics.play(this, h)) Pixel.say(this, "Couldn't buzz: this phone has no vibration, or it's off in Sound settings.")
+        }.full())
+        body.addView(choice("ANDROID'S LIGHT TAP", prefs.kbHaptic == "android") { changed { prefs.kbHaptic = "android" } }.full())
+        body.addView(choice("OFF", prefs.kbHaptic == Haptics.OFF) { changed { prefs.kbHaptic = Haptics.OFF } }.full())
+
+        section("KEYBOARD OPTIONS")
+        toggleRow("Key clicks", "Chiptune blips: one for letters, one each for space, delete and Enter. Quiet on silent, and when All sounds is off.", prefs.kbSounds) { v -> changed { prefs.kbSounds = v } }
+        toggleRow("Key pop-ups", "The letter jumps up above your finger.", prefs.kbPopups) { v -> changed { prefs.kbPopups = v } }
+        toggleRow("Capitals automatically", "At the start of sentences, where the app asks for it.", prefs.kbAutoCap) { v -> changed { prefs.kbAutoCap = v } }
+        toggleRow("Double space for full stop", null, prefs.kbDoubleSpace) { v -> changed { prefs.kbDoubleSpace = v } }
+        body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+        row(listOf("SHORT", "NORMAL", "TALL").mapIndexed { i, label -> choice(label, prefs.kbHeight == i) { changed { prefs.kbHeight = i } } })
     }
 
     private fun switchesPage(accent: Int) {

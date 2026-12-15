@@ -240,6 +240,31 @@ class Prefs(context: Context) {
         get() = sp.getString("hapticStyle", Haptics.OFF)!!
         set(v) = sp.edit().putString("hapticStyle", v).apply()
 
+    // The pixel keyboard.
+    var kbLook: String
+        get() = sp.getString("kbLook", "classic")!!
+        set(v) = sp.edit().putString("kbLook", v).apply()
+    /** "match" follows [hapticStyle]; "android" is Android's own light tap; or one style; or off. */
+    var kbHaptic: String
+        get() = sp.getString("kbHaptic", "match")!!
+        set(v) = sp.edit().putString("kbHaptic", v).apply()
+    var kbSounds: Boolean
+        get() = sp.getBoolean("kbSounds", true)
+        set(v) = sp.edit().putBoolean("kbSounds", v).apply()
+    var kbPopups: Boolean
+        get() = sp.getBoolean("kbPopups", true)
+        set(v) = sp.edit().putBoolean("kbPopups", v).apply()
+    /** 0 short, 1 normal, 2 tall. */
+    var kbHeight: Int
+        get() = sp.getInt("kbHeight", 1)
+        set(v) = sp.edit().putInt("kbHeight", v).apply()
+    var kbAutoCap: Boolean
+        get() = sp.getBoolean("kbAutoCap", true)
+        set(v) = sp.edit().putBoolean("kbAutoCap", v).apply()
+    var kbDoubleSpace: Boolean
+        get() = sp.getBoolean("kbDoubleSpace", true)
+        set(v) = sp.edit().putBoolean("kbDoubleSpace", v).apply()
+
     var searchSuggest: Boolean
         get() = sp.getBoolean("searchSuggest", false)
         set(v) = sp.edit().putBoolean("searchSuggest", v).apply()
@@ -448,6 +473,13 @@ class Prefs(context: Context) {
         .put("searchSuggest", searchSuggest)
         .put("startupAnim", startupAnim)
         .put("hapticStyle", hapticStyle)
+        .put("kbLook", kbLook)
+        .put("kbHaptic", kbHaptic)
+        .put("kbSounds", kbSounds)
+        .put("kbPopups", kbPopups)
+        .put("kbHeight", kbHeight)
+        .put("kbAutoCap", kbAutoCap)
+        .put("kbDoubleSpace", kbDoubleSpace)
         .put("homeSearchBar", homeSearchBar)
         .put("pageTransition", pageTransition)
         .put("iconMotion", iconMotion)
@@ -510,6 +542,13 @@ class Prefs(context: Context) {
         searchSuggest = o.optBoolean("searchSuggest", searchSuggest)
         startupAnim = o.optString("startupAnim", startupAnim)
         hapticStyle = o.optString("hapticStyle", hapticStyle)
+        kbLook = o.optString("kbLook", kbLook)
+        kbHaptic = o.optString("kbHaptic", kbHaptic)
+        kbSounds = o.optBoolean("kbSounds", kbSounds)
+        kbPopups = o.optBoolean("kbPopups", kbPopups)
+        kbHeight = o.optInt("kbHeight", kbHeight)
+        kbAutoCap = o.optBoolean("kbAutoCap", kbAutoCap)
+        kbDoubleSpace = o.optBoolean("kbDoubleSpace", kbDoubleSpace)
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)
         pageTransition = o.optString("pageTransition", pageTransition)
         iconMotion = o.optString("iconMotion", iconMotion)

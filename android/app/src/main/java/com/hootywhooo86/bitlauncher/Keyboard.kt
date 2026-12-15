@@ -1,0 +1,1009 @@
+package com.hootywhooo86.bitlauncher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.inputmethodservice.InputMethodService
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.text.InputType
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.widget.PopupWindow
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+// ======================================================================= layouts
+
+/** What a key does. */
+enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, NONE }
+
+/** One key: what it types, how wide it is (in key widths), and what holding it offers. */
+class Key(val kind: KeyKind, val text: String = "", val w: Float = 1f, val alts: String = "") {
+    /** Toolbar keys and spacers have no key cap. */
+    val bare get() = kind == KeyKind.GEAR || kind == KeyKind.HIDE || kind == KeyKind.NONE
+}
+
+/** A row of keys; [inset] is empty room at each end, in key widths, and [h] its height in rows. */
+class KeyRow(val keys: List<Key>, val h: Float = 1f, val inset: Float = 0f)
+
+object KeyLayouts {
+    enum class Field { TEXT, EMAIL, URL, NUMBER, PHONE }
+    enum class Mode { LETTERS, SYMBOLS, SYMBOLS2, NUMBERS }
+
+    /** What sort of box is being typed into, from what the app says about it. */
+    fun field(info: EditorInfo?): Field {
+        val t = info?.inputType ?: return Field.TEXT
+        return when (t and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_DATETIME -> Field.NUMBER
+            InputType.TYPE_CLASS_PHONE -> Field.PHONE
+            else -> when (t and InputType.TYPE_MASK_VARIATION) {
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> Field.EMAIL
+                InputType.TYPE_TEXT_VARIATION_URI -> Field.URL
+                else -> Field.TEXT
+            }
+        }
+    }
+
+    /** Passwords: no key pop-ups and no click sounds, so nothing hints at what's typed. */
+    fun password(info: EditorInfo?): Boolean {
+        val t = info?.inputType ?: return false
+        val v = t and InputType.TYPE_MASK_VARIATION
+        return when (t and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
+    enum class Enter { NEWLINE, SEARCH, SEND, GO, NEXT, DONE }
+
+    /** What the Enter key does here, which decides its picture. */
+    fun enter(info: EditorInfo?): Enter {
+        val o = info?.imeOptions ?: return Enter.NEWLINE
+        if (o and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return Enter.NEWLINE
+        return when (o and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_SEARCH -> Enter.SEARCH
+            EditorInfo.IME_ACTION_SEND -> Enter.SEND
+            EditorInfo.IME_ACTION_GO -> Enter.GO
+            EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_PREVIOUS -> Enter.NEXT
+            EditorInfo.IME_ACTION_DONE -> Enter.DONE
+            else -> Enter.NEWLINE
+        }
+    }
+
+    private val ACCENTS = mapOf(
+        'a' to "àáâäãåæ", 'e' to "èéêëē", 'i' to "ìíîï", 'o' to "òóôöõøœ", 'u' to "ùúûü",
+        'n' to "ñ", 'c' to "ç", 's' to "ß", 'y' to "ýÿ",
+        '1' to "¹½⅓¼", '2' to "²⅔", '3' to "³¾", '0' to "°∅",
+    )
+
+    private fun chars(s: String) = s.map { Key(KeyKind.CHAR, it.toString(), alts = ACCENTS[it] ?: "") }
+
+    private val toolbar = KeyRow(listOf(Key(KeyKind.GEAR), Key(KeyKind.NONE, w = 8f), Key(KeyKind.HIDE)), h = 0.72f)
+    private val digits = KeyRow(chars("1234567890"), h = 0.86f)
+
+    private fun bottom(field: Field, first: Key, globe: Boolean): KeyRow {
+        val comma = when (field) {
+            Field.EMAIL -> Key(KeyKind.CHAR, "@")
+            Field.URL -> Key(KeyKind.CHAR, "/")
+            else -> Key(KeyKind.CHAR, ",")
+        }
+        val keys = mutableListOf(first, comma)
+        if (globe) keys += Key(KeyKind.GLOBE)
+        keys += Key(KeyKind.SPACE, " ", w = if (globe) 4f else 5f)
+        keys += Key(KeyKind.CHAR, ".", alts = if (field == Field.URL || field == Field.EMAIL) "-_:?!" else "?!'\"-:;@")
+        keys += Key(KeyKind.ENTER, w = 1.5f)
+        return KeyRow(keys)
+    }
+
+    /** Every row for a mode, top to bottom. [globe] adds the switch-keyboard key. */
+    fun rows(mode: Mode, field: Field, globe: Boolean): List<KeyRow> = when (mode) {
+        Mode.LETTERS -> listOf(
+            toolbar, digits,
+            KeyRow(chars("qwertyuiop")),
+            KeyRow(chars("asdfghjkl"), inset = 0.5f),
+            KeyRow(listOf(Key(KeyKind.SHIFT, w = 1.5f)) + chars("zxcvbnm") + Key(KeyKind.BACK, w = 1.5f)),
+            bottom(field, Key(KeyKind.SYM, "?123", w = 1.5f), globe),
+        )
+        Mode.SYMBOLS -> listOf(
+            toolbar, digits,
+            KeyRow(chars("@#\$_&-+()/")),
+            KeyRow(chars("%^~|*\"':;!")),
+            KeyRow(listOf(Key(KeyKind.SYM2, "=\\<", w = 1.5f)) + chars("<>[]{}?") + Key(KeyKind.BACK, w = 1.5f)),
+            bottom(field, Key(KeyKind.ABC, "ABC", w = 1.5f), globe),
+        )
+        Mode.SYMBOLS2 -> listOf(
+            toolbar, digits,
+            KeyRow(chars("`•√π÷×¶∆§°")),
+            KeyRow(chars("£¢€¥=\\©®™✓")),
+            KeyRow(listOf(Key(KeyKind.SYM, "?123", w = 1.5f)) + chars("«»‹›…¿¡") + Key(KeyKind.BACK, w = 1.5f)),
+            bottom(field, Key(KeyKind.ABC, "ABC", w = 1.5f), globe),
+        )
+        Mode.NUMBERS -> {
+            fun k(s: String, alts: String = "") = Key(KeyKind.CHAR, s, w = 2.5f, alts = alts)
+            val phone = field == Field.PHONE
+            listOf(
+                toolbar,
+                KeyRow(listOf(k("1"), k("2"), k("3"), k("-", "+()"))),
+                KeyRow(listOf(k("4"), k("5"), k("6"), Key(KeyKind.SPACE, " ", w = 2.5f))),
+                KeyRow(listOf(k("7"), k("8"), k("9"), Key(KeyKind.BACK, w = 2.5f))),
+                KeyRow(listOf(if (phone) k("*", "(/") else k(","), k("0", if (phone) "+" else ""), if (phone) k("#", ");") else k("."), Key(KeyKind.ENTER, w = 2.5f))),
+            )
+        }
+    }
+
+    // Sprites for keys that show a picture, top row first.
+    val SHIFT = arrayOf("....#....", "...#.#...", "..#...#..", ".#.....#.", "####.####", "...#.#...", "...#.#...", "...###...")
+    val SHIFT_ON = arrayOf("....#....", "...###...", "..#####..", ".#######.", "#########", "...###...", "...###...", "...###...")
+    val SHIFT_LOCK = SHIFT_ON + arrayOf(".........", "..#####..")
+    val BACK = arrayOf("...########", "..#.......#", ".#..#...#.#", "#....#.#..#", "#.....#...#", "#....#.#..#", ".#..#...#.#", "..#.......#", "...########")
+    val NEWLINE = arrayOf(".........#.", ".........#.", "...#.....#.", "..##.....#.", ".#########.", "..##.......", "...#.......")
+    val SEARCH = arrayOf("..####...", ".#....#..", "#......#.", "#......#.", "#......#.", ".#....#..", "..#####..", "......##.", ".......##")
+    val SEND = arrayOf("#........", "###......", "#####....", "#######..", "#########", "#######..", "#####....", "###......", "#........")
+    val DONE = arrayOf("........#", ".......##", "......##.", "#....##..", "##..##...", ".####....", "..##.....")
+    val NEXT = arrayOf(".....#...", ".....##..", "########.", "#########", "########.", ".....##..", ".....#...")
+    val GLOBE = arrayOf("..#####..", ".#.#.#.#.", "#..#.#..#", "#########", "#..#.#..#", "#########", "#..#.#..#", ".#.#.#.#.", "..#####..")
+    val GEAR = arrayOf("...#.#...", ".#.###.#.", "..#####..", "###...###", ".##...##.", "###...###", "..#####..", ".#.###.#.", "...#.#...")
+    val HIDE = arrayOf("#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", "....#....")
+}
+
+// ======================================================================= looks
+
+object KeyboardLooks {
+    class Palette(
+        val bg: Int, val key: Int, val text: Int, val special: Int, val specialText: Int,
+        val enter: Int, val enterText: Int, val shadow: Int, val border: Int = 0, val bevel: Int = 0,
+    )
+
+    data class Look(val key: String, val name: String, val about: String)
+
+    val ALL = listOf(
+        Look("classic", "Classic", "Like the keyboard you know, drawn in pixels, in your theme's colours."),
+        Look("cartridge", "Cartridge", "Light grey plastic keys with a shine on top and a maroon Enter."),
+        Look("lcd", "Pocket LCD", "Two-tone green, like an old handheld's screen."),
+        Look("arcade", "Arcade", "Black panel, every key outlined and glowing in your accent."),
+    )
+
+    fun look(key: String) = ALL.firstOrNull { it.key == key } ?: ALL[0]
+
+    private fun onColour(c: Int) =
+        if ((0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)) / 255f > 0.55f) 0xFF15151C.toInt() else 0xFFF4F1FF.toInt()
+
+    fun palette(key: String, accent: Int): Palette = when (key) {
+        "cartridge" -> Palette(0xFF8A8796.toInt(), 0xFFD8D6DE.toInt(), 0xFF2A2833.toInt(), 0xFF5C5A68.toInt(), 0xFFEDEBF2.toInt(),
+            0xFFA4304E.toInt(), 0xFFFFFFFF.toInt(), 0xFF4A4856.toInt(), bevel = 0x8CFFFFFF.toInt())
+        "lcd" -> Palette(0xFFB6C795.toInt(), 0xFFA3B583.toInt(), 0xFF26331C.toInt(), 0xFF8C9C6E.toInt(), 0xFF26331C.toInt(),
+            0xFF26331C.toInt(), 0xFFB6C795.toInt(), 0xFF7A8A5E.toInt())
+        "arcade" -> Palette(0xFF06060C.toInt(), 0xFF12121E.toInt(), accent, 0xFF0C0C16.toInt(), 0xFFB8B8D0.toInt(),
+            accent, onColour(accent), 0xFF000000.toInt(), border = accent)
+        else -> Palette(Pixel.BG, Pixel.PANEL, Pixel.INK, blend(Pixel.PANEL, Pixel.BG, 0.55f), Pixel.INK,
+            accent, onColour(accent), withAlpha(Pixel.SHADOW, 200))
+    }
+}
+
+// ======================================================================= sounds
+
+/** Chiptune key clicks, made in code when first needed: four tiny square-wave blips. */
+object KeyClicks {
+    enum class Kind { KEY, SPACE, BACK, ENTER }
+
+    private const val RATE = 22050
+    private var tracks: Map<Kind, AudioTrack>? = null
+
+    /** A 25% duty square wave through each (frequency, milliseconds) in turn, fading fast. */
+    fun blip(parts: List<Pair<Float, Int>>, volume: Float = 0.5f): ShortArray {
+        val total = parts.sumOf { it.second } * RATE / 1000
+        val out = ShortArray(total)
+        var i = 0
+        var phase = 0f
+        for ((freq, ms) in parts) {
+            val n = ms * RATE / 1000
+            for (j in 0 until n) {
+                phase = (phase + freq / RATE) % 1f
+                val attack = (i / (RATE * 0.001f)).coerceAtMost(1f)
+                val env = attack * exp(-3.2f * i / total.toFloat())
+                out[i] = ((if (phase < 0.25f) 1f else -1f) * env * volume * Short.MAX_VALUE).toInt().toShort()
+                i++
+            }
+        }
+        return out
+    }
+
+    private fun build(): Map<Kind, AudioTrack> {
+        val sounds = mapOf(
+            Kind.KEY to blip(listOf(1568f to 14)),
+            Kind.SPACE to blip(listOf(784f to 22)),
+            Kind.BACK to blip(listOf(1046f to 10, 698f to 12)),
+            Kind.ENTER to blip(listOf(988f to 28, 1319f to 44)),
+        )
+        return sounds.mapValues { (_, pcm) ->
+            AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build().apply { write(pcm, 0, pcm.size) }
+        }
+    }
+
+    fun play(kind: Kind) {
+        try {
+            val t = (tracks ?: build().also { tracks = it })[kind] ?: return
+            if (t.playState == AudioTrack.PLAYSTATE_PLAYING) t.stop()
+            t.reloadStaticData()
+            t.play()
+        } catch (e: Exception) {
+            // No audio right now: typing carries on silently.
+        }
+    }
+
+    fun release() {
+        tracks?.values?.forEach { try { it.release() } catch (e: Exception) {} }
+        tracks = null
+    }
+}
+
+// ======================================================================= typing
+
+/** What the keyboard needs from whoever hosts it: the box being typed in, and a few phone actions. */
+interface KeyHost {
+    fun connection(): InputConnection?
+    fun nextKeyboard() {}
+    fun pickKeyboard() {}
+    fun openSettings() {}
+    fun hide() {}
+}
+
+/** The typing rules, separate from the drawing so they can be tested on a plain text box. */
+class Typist(private val host: KeyHost) {
+    enum class Shift { OFF, ONCE, LOCK }
+
+    var editor: EditorInfo = EditorInfo()
+    var shift = Shift.OFF
+    var mode = KeyLayouts.Mode.LETTERS
+    var autoCap = true
+    var doubleSpace = true
+    private var lastShiftTap = 0L
+    private var lastSpace = 0L
+
+    val field get() = KeyLayouts.field(editor)
+
+    fun start(info: EditorInfo) {
+        editor = info
+        shift = Shift.OFF
+        mode = if (field == KeyLayouts.Field.NUMBER || field == KeyLayouts.Field.PHONE) KeyLayouts.Mode.NUMBERS else KeyLayouts.Mode.LETTERS
+        recap()
+    }
+
+    /** Capital at the start of a sentence, if the box asks for it. */
+    fun recap() {
+        if (shift == Shift.LOCK || !autoCap || mode != KeyLayouts.Mode.LETTERS) return
+        val wants = editor.inputType and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        if (wants == 0) return
+        val caps = try { host.connection()?.getCursorCapsMode(editor.inputType) ?: 0 } catch (e: Exception) { 0 }
+        shift = if (caps != 0) Shift.ONCE else Shift.OFF
+    }
+
+    fun shown(text: String) = if (shift != Shift.OFF && mode == KeyLayouts.Mode.LETTERS) text.uppercase() else text
+
+    fun type(text: String, now: Long = SystemClock.uptimeMillis()) {
+        val ic = host.connection() ?: return
+        val t = shown(text)
+        if (t == " " && doubleSpace && field == KeyLayouts.Field.TEXT && now - lastSpace < 700) {
+            val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+            if (before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
+                ic.deleteSurroundingText(1, 0)
+                ic.commitText(". ", 1)
+                lastSpace = 0
+                recap()
+                return
+            }
+        }
+        ic.commitText(t, 1)
+        lastSpace = if (t == " ") now else 0
+        if (shift == Shift.ONCE) shift = Shift.OFF
+        // A space or full stop in the symbols page drops back to letters, like most keyboards.
+        if (t == " " && mode != KeyLayouts.Mode.LETTERS && mode != KeyLayouts.Mode.NUMBERS) mode = KeyLayouts.Mode.LETTERS
+        recap()
+    }
+
+    /** Delete one character, or the word before the cursor when [word]. Selected text goes first. */
+    fun delete(word: Boolean = false) {
+        val ic = host.connection() ?: return
+        lastSpace = 0
+        if (!ic.getSelectedText(0).isNullOrEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            val before = ic.getTextBeforeCursor(48, 0)
+            when {
+                before == null -> key(ic, KeyEvent.KEYCODE_DEL) // a box that won't say what's in it
+                before.isEmpty() -> key(ic, KeyEvent.KEYCODE_DEL)
+                word -> {
+                    val s = before.toString()
+                    var i = s.length
+                    while (i > 0 && s[i - 1] == ' ') i--
+                    while (i > 0 && s[i - 1] != ' ') i--
+                    ic.deleteSurroundingText(s.length - i, 0)
+                }
+                else -> ic.deleteSurroundingTextInCodePoints(1, 0)
+            }
+        }
+        recap()
+    }
+
+    fun enter() {
+        val ic = host.connection() ?: return
+        lastSpace = 0
+        val action = editor.imeOptions and EditorInfo.IME_MASK_ACTION
+        if (KeyLayouts.enter(editor) != KeyLayouts.Enter.NEWLINE && action != EditorInfo.IME_ACTION_NONE) ic.performEditorAction(action)
+        else if (editor.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 || editor.inputType == 0) ic.commitText("\n", 1)
+        else key(ic, KeyEvent.KEYCODE_ENTER)
+        recap()
+    }
+
+    fun tapShift(now: Long = SystemClock.uptimeMillis()) {
+        shift = when (shift) {
+            Shift.OFF -> Shift.ONCE
+            Shift.ONCE -> if (now - lastShiftTap < 350) Shift.LOCK else Shift.OFF
+            Shift.LOCK -> Shift.OFF
+        }
+        lastShiftTap = now
+    }
+
+    fun moveCursor(steps: Int) {
+        val ic = host.connection() ?: return
+        val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(abs(steps)) { key(ic, code) }
+    }
+
+    private fun key(ic: InputConnection, code: Int) {
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+}
+
+// ======================================================================= the service
+
+/** bitlauncher's pixel keyboard. Turn it on in Android's keyboard settings. Never goes online. */
+class PixelKeyboard : InputMethodService(), KeyHost {
+    private var board: KeyboardView? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Pixel.load(this)
+    }
+
+    override fun onCreateInputView(): View {
+        Pixel.load(this)
+        return KeyboardView(this, this).also { board = it }
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        Pixel.load(this)
+        val globe = Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod()
+        board?.start(info, globe)
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        board?.stop()
+    }
+
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        board?.selectionMoved()
+    }
+
+    override fun onEvaluateFullscreenMode() = false
+
+    override fun onDestroy() {
+        KeyClicks.release()
+        super.onDestroy()
+    }
+
+    override fun connection(): InputConnection? = currentInputConnection
+
+    override fun nextKeyboard() {
+        if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
+    }
+
+    override fun pickKeyboard() {
+        getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+    }
+
+    override fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java)
+            .putExtra(SettingsActivity.EXTRA_PAGE, KeyboardView.SETTINGS_PAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun hide() = requestHideSelf(0)
+}
+
+/** Android's "keyboard settings" button lands here and goes straight to the keyboard page. */
+class KeyboardSettingsActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, KeyboardView.SETTINGS_PAGE))
+        finish()
+    }
+}
+
+// ======================================================================= the view
+
+/**
+ * The keys, drawn as pixel art. Laid out like the keyboard most phones come with: a small
+ * toolbar, the number row, three rows of letters and the space row.
+ */
+@SuppressLint("ViewConstructor")
+class KeyboardView(context: Context, private val host: KeyHost) : View(context) {
+    companion object {
+        const val SETTINGS_PAGE = "KEYBOARD"
+        private const val HOLD_MS = 380L
+        private const val REPEAT_START_MS = 400L
+        private const val REPEAT_MS = 50L
+    }
+
+    val typist = Typist(host)
+    private var globe = false
+    private var password = false
+    private var look = "classic"
+    private var haptic = "match"
+    private var sounds = true
+    private var popups = true
+    private var height = 1
+    private var accent = Pixel.ACCENTS[0]
+    private var hapticStyle: Haptics.Style? = null
+    private var motion = true
+
+    private class Placed(val key: Key, val draw: RectF, val hit: RectF)
+    private var placed: List<Placed> = emptyList()
+    private var builtFor = ""
+
+    private val paint = Paint().apply { isAntiAlias = false }
+    private val text = Paint().apply { isAntiAlias = true; typeface = Pixel.font(context); textAlign = Paint.Align.CENTER }
+    private val b get() = maxOf(1, Pixel.block(context).roundToInt())
+
+    init {
+        isHapticFeedbackEnabled = true
+        setOnApplyWindowInsetsListener { v, insets ->
+            // Leave room for the gesture bar when the keyboard sits behind it.
+            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom else 0
+            if (bottom != paddingBottom) { v.setPadding(0, 0, 0, bottom); requestLayout() }
+            insets
+        }
+        readPrefs()
+    }
+
+    private fun readPrefs() {
+        val p = Prefs(context)
+        look = p.kbLook
+        haptic = p.kbHaptic
+        sounds = p.kbSounds
+        popups = p.kbPopups
+        height = p.kbHeight
+        accent = p.accent
+        typist.autoCap = p.kbAutoCap
+        typist.doubleSpace = p.kbDoubleSpace
+        hapticStyle = Haptics.style(if (haptic == "match") p.hapticStyle else haptic)
+        motion = p.animations && android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
+
+    fun start(info: EditorInfo, offerGlobe: Boolean) {
+        readPrefs()
+        globe = offerGlobe
+        password = KeyLayouts.password(info)
+        typist.start(info)
+        builtFor = ""
+        requestLayout()
+        invalidate()
+    }
+
+    fun stop() {
+        press?.let { cancelTimers() }
+        press = null
+        preview.dismiss()
+        invalidate()
+    }
+
+    fun selectionMoved() {
+        if (press != null) return
+        val before = typist.shift
+        typist.recap()
+        if (before != typist.shift) invalidate()
+    }
+
+    private fun rows() = KeyLayouts.rows(typist.mode, typist.field, globe)
+
+    private fun rowHeight() = Pixel.dpi(context, when (height) { 0 -> 44; 2 -> 58; else -> 51 })
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = (rows().sumOf { it.h.toDouble() } * rowHeight()).toInt() + Pixel.dpi(context, 8) + paddingBottom
+        setMeasuredDimension(w, h)
+    }
+
+    /** Where every key goes. Rebuilt when the page, size or box changes. */
+    private fun layoutKeys() {
+        val sig = "${typist.mode}|${typist.field}|$globe|$width|$height|$paddingBottom"
+        if (sig == builtFor) return
+        builtFor = sig
+        val out = mutableListOf<Placed>()
+        val maxW = Pixel.dpi(context, 760)
+        val boardW = minOf(width, maxW)
+        val left0 = (width - boardW) / 2f
+        val gapX = Pixel.dpi(context, 3).toFloat()
+        val gapY = Pixel.dpi(context, 5).toFloat()
+        var top = Pixel.dpi(context, 4).toFloat()
+        val unit = boardW / 10f
+        for (row in rows()) {
+            val rh = row.h * rowHeight()
+            var x = left0 + row.inset * unit
+            row.keys.forEachIndexed { i, k ->
+                val w = k.w * unit
+                val draw = RectF(x + gapX / 2, top + gapY / 2, x + w - gapX / 2, top + rh - gapY / 2)
+                // Touch areas fill the gaps, and the end keys of an inset row reach the edges.
+                val hit = RectF(if (i == 0) left0 else x, top, if (i == row.keys.size - 1) left0 + boardW else x + w, top + rh)
+                if (i == 0 && left0 > 0) hit.left = 0f
+                if (i == row.keys.size - 1 && left0 > 0) hit.right = width.toFloat()
+                out += Placed(k, draw, hit)
+                x += w
+            }
+            top += rh
+        }
+        placed = out
+    }
+
+    private fun hit(x: Float, y: Float): Placed? = placed.firstOrNull { it.key.kind != KeyKind.NONE && it.hit.contains(x, y) }
+        ?: placed.filter { it.key.kind != KeyKind.NONE }.minByOrNull { val dx = it.hit.centerX() - x; val dy = it.hit.centerY() - y; dx * dx + dy * dy }
+
+    // ------------------------------------------------------------------ drawing
+
+    override fun onDraw(canvas: Canvas) {
+        layoutKeys()
+        val pal = KeyboardLooks.palette(look, accent)
+        canvas.drawColor(pal.bg)
+        for (p in placed) drawKey(canvas, p, pal)
+        drawDust(canvas, pal)
+    }
+
+    private fun special(k: Key) = k.kind != KeyKind.CHAR && k.kind != KeyKind.SPACE && k.kind != KeyKind.ENTER
+
+    private fun drawKey(canvas: Canvas, p: Placed, pal: KeyboardLooks.Palette) {
+        val k = p.key
+        val down = press?.placed === p
+        val r = p.draw
+        val ink = when {
+            k.kind == KeyKind.ENTER -> pal.enterText
+            k.bare -> pal.specialText
+            special(k) -> pal.specialText
+            else -> pal.text
+        }
+        if (!k.bare) {
+            val body = when {
+                k.kind == KeyKind.ENTER -> pal.enter
+                special(k) || (k.kind == KeyKind.SHIFT) -> if (k.kind == KeyKind.SHIFT && typist.shift != Typist.Shift.OFF) blend(pal.special, pal.text, 0.25f) else pal.special
+                else -> pal.key
+            }
+            val sink = if (down) b.toFloat() else 0f
+            // Shadow underneath, then the cap; a pressed key sinks onto its shadow.
+            if (!down) cut(canvas, r.left, r.top + b, r.right, r.bottom + b, pal.shadow)
+            val face = if (down) blend(body, if (pal.text == pal.enterText) Color.WHITE else pal.text, 0.18f) else body
+            if (pal.border != 0) {
+                cut(canvas, r.left, r.top + sink, r.right, r.bottom + sink, if (special(k)) withAlpha(pal.border, 110) else pal.border)
+                cut(canvas, r.left + b, r.top + b + sink, r.right - b, r.bottom - b + sink, face)
+            } else cut(canvas, r.left, r.top + sink, r.right, r.bottom + sink, face)
+            if (pal.bevel != 0) {
+                paint.color = pal.bevel
+                canvas.drawRect(r.left + b * 2, r.top + b + sink, r.right - b * 2, r.top + b * 2 + sink, paint)
+            }
+            r.offset(0f, sink)
+            drawLabel(canvas, k, r, ink, pal)
+            r.offset(0f, -sink)
+        } else drawLabel(canvas, k, r, if (down) pal.text else withAlpha(ink, 200), pal)
+    }
+
+    /** A box with its corners nipped off: the pixel way to round a key. */
+    private fun cut(canvas: Canvas, l: Float, t: Float, r: Float, bt: Float, color: Int) {
+        paint.color = color
+        canvas.drawRect(l + b, t, r - b, bt, paint)
+        canvas.drawRect(l, t + b, r, bt - b, paint)
+    }
+
+    private fun drawLabel(canvas: Canvas, k: Key, r: RectF, ink: Int, pal: KeyboardLooks.Palette) {
+        val sprite = when (k.kind) {
+            KeyKind.SHIFT -> when (typist.shift) {
+                Typist.Shift.OFF -> KeyLayouts.SHIFT
+                Typist.Shift.ONCE -> KeyLayouts.SHIFT_ON
+                Typist.Shift.LOCK -> KeyLayouts.SHIFT_LOCK
+            }
+            KeyKind.BACK -> KeyLayouts.BACK
+            KeyKind.GLOBE -> KeyLayouts.GLOBE
+            KeyKind.GEAR -> KeyLayouts.GEAR
+            KeyKind.HIDE -> KeyLayouts.HIDE
+            KeyKind.ENTER -> when (KeyLayouts.enter(typist.editor)) {
+                KeyLayouts.Enter.SEARCH -> KeyLayouts.SEARCH
+                KeyLayouts.Enter.SEND -> KeyLayouts.SEND
+                KeyLayouts.Enter.DONE -> KeyLayouts.DONE
+                KeyLayouts.Enter.NEXT -> KeyLayouts.NEXT
+                KeyLayouts.Enter.GO -> null
+                KeyLayouts.Enter.NEWLINE -> KeyLayouts.NEWLINE
+            }
+            else -> null
+        }
+        if (sprite != null) {
+            val s = maxOf(1, (rowHeight() * 0.36f / 9).toInt())
+            sprite(canvas, sprite, r.centerX(), r.centerY(), s, ink)
+            return
+        }
+        val label = when (k.kind) {
+            KeyKind.ENTER -> "GO"
+            KeyKind.SPACE -> if (typist.mode == KeyLayouts.Mode.NUMBERS) "" else "English"
+            KeyKind.CHAR -> typist.shown(k.text)
+            else -> k.text
+        }
+        if (label.isEmpty()) return
+        val small = k.kind != KeyKind.CHAR || label.length > 1
+        text.textSize = rowHeight() * (if (k.kind == KeyKind.SPACE) 0.22f else if (small) 0.27f else 0.4f)
+        text.color = if (k.kind == KeyKind.SPACE) withAlpha(ink, 150) else ink
+        canvas.drawText(label, r.centerX(), r.centerY() + text.textSize * 0.36f, text)
+        // A small mark where holding a key offers more.
+        if (k.alts.isNotEmpty() && k.kind == KeyKind.CHAR && k.w <= 1f) {
+            paint.color = withAlpha(ink, 110)
+            canvas.drawRect(r.right - b * 4, r.top + b * 3, r.right - b * 3, r.top + b * 4, paint)
+        }
+    }
+
+    private fun sprite(canvas: Canvas, rows: Array<String>, cx: Float, cy: Float, s: Int, color: Int) {
+        val w = rows.maxOf { it.length } * s
+        val left = (cx - w / 2f).toInt()
+        val top = (cy - rows.size * s / 2f).toInt()
+        paint.color = color
+        for ((ri, row) in rows.withIndex()) for ((ci, ch) in row.withIndex()) {
+            if (ch != '#') continue
+            canvas.drawRect((left + ci * s).toFloat(), (top + ri * s).toFloat(), (left + ci * s + s).toFloat(), (top + ri * s + s).toFloat(), paint)
+        }
+    }
+
+    // A little pixel dust where a key was let go.
+    private class Puff(val x: Float, val y: Float, val at: Long)
+    private val puffs = ArrayList<Puff>()
+
+    private fun drawDust(canvas: Canvas, pal: KeyboardLooks.Palette) {
+        if (puffs.isEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        puffs.removeAll { now - it.at > 200 }
+        val s = b * 2f
+        for (p in puffs) {
+            val t = (now - p.at) / 200f
+            paint.color = withAlpha(pal.text, (160 * (1 - t)).toInt())
+            for ((dx, dy) in listOf(-1f to -0.4f, 1f to -0.4f, -0.6f to -1f, 0.6f to -1f)) {
+                val x = p.x + dx * t * s * 5
+                val y = p.y + dy * t * s * 4
+                canvas.drawRect(x, y, x + s, y + s, paint)
+            }
+        }
+        if (puffs.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
+    // ------------------------------------------------------------------ touch
+
+    private class Press(val id: Int, var placed: Placed, val downX: Float) {
+        var held = false
+        var dragging = false
+        var anchorX = downX
+        var altIndex = 0
+        var repeats = 0
+    }
+    private var press: Press? = null
+    private val preview = KeyPreview(context)
+
+    private val holdTimer = Runnable { onHold() }
+    private val repeatTimer = object : Runnable {
+        override fun run() {
+            val p = press ?: return
+            p.repeats++
+            typist.delete(word = p.repeats > 14) // after a while, a word at a time
+            feedback(KeyKind.BACK)
+            postDelayed(this, if (p.repeats > 14) REPEAT_MS * 3 else REPEAT_MS)
+        }
+    }
+
+    private fun cancelTimers() {
+        removeCallbacks(holdTimer)
+        removeCallbacks(repeatTimer)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                // A second finger landing finishes the first key: fast two-thumb typing.
+                press?.let { finish(it, true) }
+                val i = e.actionIndex
+                begin(e.getPointerId(i), e.getX(i), e.getY(i))
+            }
+            MotionEvent.ACTION_MOVE -> press?.let { p ->
+                val i = e.findPointerIndex(p.id)
+                if (i >= 0) move(p, e.getX(i), e.getY(i))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val id = e.getPointerId(e.actionIndex)
+                press?.takeIf { it.id == id }?.let { finish(it, true) }
+            }
+            MotionEvent.ACTION_CANCEL -> press?.let { finish(it, false) }
+        }
+        return true
+    }
+
+    private fun begin(id: Int, x: Float, y: Float) {
+        layoutKeys()
+        val p = hit(x, y) ?: return
+        val pr = Press(id, p, x)
+        press = pr
+        feedback(p.key.kind)
+        when (p.key.kind) {
+            KeyKind.BACK -> {
+                typist.delete()
+                postDelayed(repeatTimer, REPEAT_START_MS)
+            }
+            KeyKind.SHIFT -> typist.tapShift()
+            KeyKind.CHAR -> {
+                showPreview(p)
+                postDelayed(holdTimer, HOLD_MS)
+            }
+            KeyKind.SPACE -> postDelayed(holdTimer, HOLD_MS + 200)
+            else -> {}
+        }
+        invalidate()
+    }
+
+    private fun move(p: Press, x: Float, y: Float) {
+        val k = p.placed.key
+        if (k.kind == KeyKind.SPACE) {
+            val step = p.placed.hit.width() / 12f
+            if (!p.dragging && abs(x - p.downX) > step * 1.5f) {
+                p.dragging = true
+                removeCallbacks(holdTimer)
+                p.anchorX = x
+            }
+            if (p.dragging) {
+                val steps = ((x - p.anchorX) / step).toInt()
+                if (steps != 0) {
+                    typist.moveCursor(steps)
+                    p.anchorX += steps * step
+                    feedback(KeyKind.NONE)
+                }
+            }
+            return
+        }
+        if (p.held && preview.alts.isNotEmpty()) {
+            val idx = preview.indexAt(x)
+            if (idx != p.altIndex) {
+                p.altIndex = idx
+                preview.select(idx)
+            }
+            return
+        }
+        if (k.kind == KeyKind.CHAR && !p.held) {
+            // Sliding onto a neighbour retargets, as long as it's another letter.
+            val now = hit(x, y)
+            if (now != null && now !== p.placed && now.key.kind == KeyKind.CHAR) {
+                p.placed = now
+                removeCallbacks(holdTimer)
+                postDelayed(holdTimer, HOLD_MS)
+                showPreview(now)
+                invalidate()
+            }
+        }
+    }
+
+    private fun onHold() {
+        val p = press ?: return
+        val k = p.placed.key
+        when {
+            k.kind == KeyKind.SPACE && !p.dragging -> {
+                p.held = true
+                host.pickKeyboard()
+            }
+            k.kind == KeyKind.CHAR && k.text == "," && typist.mode == KeyLayouts.Mode.LETTERS -> {
+                p.held = true
+                preview.dismiss()
+                host.openSettings()
+            }
+            k.kind == KeyKind.CHAR && k.alts.isNotEmpty() -> {
+                p.held = true
+                feedback(KeyKind.NONE)
+                val alts = k.alts.map { typist.shown(it.toString()) }
+                showAlts(p.placed, alts)
+            }
+        }
+    }
+
+    private fun finish(p: Press, commit: Boolean) {
+        cancelTimers()
+        press = null
+        val k = p.placed.key
+        if (commit) when (k.kind) {
+            KeyKind.CHAR -> when {
+                p.held && preview.alts.isNotEmpty() -> typist.type(preview.alts[p.altIndex.coerceIn(0, preview.alts.size - 1)])
+                !p.held -> typist.type(k.text)
+            }
+            KeyKind.SPACE -> if (!p.dragging && !p.held) typist.type(" ")
+            KeyKind.ENTER -> typist.enter()
+            KeyKind.SYM -> { typist.mode = KeyLayouts.Mode.SYMBOLS; requestLayout() }
+            KeyKind.SYM2 -> { typist.mode = KeyLayouts.Mode.SYMBOLS2; requestLayout() }
+            KeyKind.ABC -> { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
+            KeyKind.GLOBE -> host.nextKeyboard()
+            KeyKind.GEAR -> host.openSettings()
+            KeyKind.HIDE -> host.hide()
+            else -> {}
+        }
+        preview.dismiss()
+        if (commit && motion && !k.bare && k.kind != KeyKind.SHIFT) {
+            puffs += Puff(p.placed.draw.centerX(), p.placed.draw.bottom - b * 3, SystemClock.uptimeMillis())
+        }
+        invalidate()
+    }
+
+    // ------------------------------------------------------------------ feedback
+
+    private fun feedback(kind: KeyKind) {
+        val style = hapticStyle
+        when {
+            haptic == Haptics.OFF -> {}
+            style != null -> if (!Haptics.play(context, style)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            else -> performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        if (!sounds || password || kind == KeyKind.NONE) return
+        val am = context.getSystemService(AudioManager::class.java)
+        if (am?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (!Toggles.on(Prefs(context), Toggles.SOUND)) return
+        KeyClicks.play(when (kind) {
+            KeyKind.SPACE -> KeyClicks.Kind.SPACE
+            KeyKind.BACK -> KeyClicks.Kind.BACK
+            KeyKind.ENTER -> KeyClicks.Kind.ENTER
+            else -> KeyClicks.Kind.KEY
+        })
+    }
+
+    private fun showPreview(p: Placed) {
+        if (!popups || password) return
+        val pal = KeyboardLooks.palette(look, accent)
+        preview.show(this, p.draw, listOf(typist.shown(p.key.text)), pal, rowHeight())
+    }
+
+    private fun showAlts(p: Placed, alts: List<String>) {
+        val pal = KeyboardLooks.palette(look, accent)
+        preview.show(this, p.draw, alts, pal, rowHeight())
+        press?.altIndex = 0
+    }
+
+    /** For tests: the middle of the first key that does [kind] (and types [text], if given). */
+    internal fun centreOf(kind: KeyKind, text: String? = null): Pair<Float, Float>? {
+        layoutKeys()
+        val p = placed.firstOrNull { it.key.kind == kind && (text == null || it.key.text == text) } ?: return null
+        return p.draw.centerX() to p.draw.centerY()
+    }
+
+    /** For tests: the keys on show, by what they type or do. */
+    internal fun keysShown(): List<Key> {
+        layoutKeys()
+        return placed.map { it.key }
+    }
+}
+
+/** The pixel bubble above a pressed key, and the row of extra letters when a key is held. */
+class KeyPreview(private val context: Context) {
+    var alts: List<String> = emptyList()
+        private set
+    private var selected = 0
+    private var keyW = 0f
+    private var leftInBoard = 0f
+    private var pal: KeyboardLooks.Palette? = null
+    private var rowH = 0
+    private var single = true
+
+    private val view = object : View(context) {
+        private val paint = Paint()
+        private val text = Paint().apply { isAntiAlias = true; typeface = Pixel.font(context); textAlign = Paint.Align.CENTER }
+        override fun onDraw(canvas: Canvas) {
+            val p = pal ?: return
+            val b = maxOf(1, Pixel.block(context).roundToInt()).toFloat()
+            val w = width.toFloat()
+            val h = height.toFloat()
+            fun cut(l: Float, t: Float, r: Float, bt: Float, c: Int) {
+                paint.color = c
+                canvas.drawRect(l + b, t, r - b, bt, paint)
+                canvas.drawRect(l, t + b, r, bt - b, paint)
+            }
+            cut(0f, b, w, h, p.shadow)
+            cut(0f, 0f, w, h - b, p.text)
+            cut(b, b, w - b, h - b * 2, p.key)
+            val cellW = (w - b * 2) / alts.size
+            alts.forEachIndexed { i, s ->
+                val cx = b + cellW * i + cellW / 2
+                if (!single && i == selected) cut(b + cellW * i + b, b * 2, b + cellW * (i + 1) - b, h - b * 3, p.enter)
+                text.color = if (!single && i == selected) p.enterText else p.text
+                text.textSize = rowH * if (single) 0.62f else 0.42f
+                canvas.drawText(s, cx, (h - b) / 2 + text.textSize * 0.36f, text)
+            }
+        }
+    }
+    private val popup = PopupWindow(view).apply {
+        isClippingEnabled = false
+        isTouchable = false
+        setBackgroundDrawable(null)
+        if (Build.VERSION.SDK_INT >= 23) enterTransition = null
+        animationStyle = 0
+    }
+
+    fun show(board: View, key: RectF, options: List<String>, palette: KeyboardLooks.Palette, rowHeight: Int) {
+        alts = options
+        selected = 0
+        single = options.size == 1
+        pal = palette
+        rowH = rowHeight
+        keyW = key.width()
+        val cell = if (single) key.width() * 1.25f else maxOf(key.width(), rowHeight * 0.8f)
+        val w = (cell * options.size + Pixel.dpi(context, 6)).toInt()
+        val h = (rowHeight * if (single) 1.45f else 1.05f).toInt()
+        leftInBoard = (key.centerX() - (if (single) w / 2f else cell / 2f + Pixel.dpi(context, 3))).coerceIn(0f, (board.width - w).toFloat().coerceAtLeast(0f))
+        val top = key.top - h + if (single) rowHeight * 0.3f else 0f
+        val loc = IntArray(2)
+        try {
+            board.getLocationInWindow(loc)
+            val x = loc[0] + leftInBoard.toInt()
+            val y = loc[1] + top.toInt()
+            if (popup.isShowing) popup.update(x, y, w, h)
+            else {
+                popup.width = w
+                popup.height = h
+                popup.showAtLocation(board, Gravity.NO_GRAVITY, x, y)
+            }
+            view.invalidate()
+        } catch (e: Exception) {
+            // No window to show it in (yet): typing works without it.
+        }
+    }
+
+    /** Which extra letter is under the finger at [x] on the keyboard. */
+    fun indexAt(x: Float): Int {
+        if (alts.isEmpty()) return 0
+        val cell = (popup.width - Pixel.dpi(context, 6)) / alts.size.toFloat()
+        return ((x - leftInBoard - Pixel.dpi(context, 3)) / cell).toInt().coerceIn(0, alts.size - 1)
+    }
+
+    fun select(i: Int) {
+        selected = i
+        view.invalidate()
+    }
+
+    fun dismiss() {
+        alts = emptyList()
+        try { if (popup.isShowing) popup.dismiss() } catch (e: Exception) {}
+    }
+}
