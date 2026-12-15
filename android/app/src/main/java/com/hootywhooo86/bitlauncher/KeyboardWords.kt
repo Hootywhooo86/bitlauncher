@@ -9,7 +9,7 @@ import kotlin.math.min
  * The keyboard's words: the bundled list (assets/keyboard/en_words.txt) plus words you've taught
  * it. Finds completions, spelling fixes and the word a swipe traced. Everything stays on the phone.
  */
-class WordList(entries: List<Pair<String, Float>>) {
+class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<String>> = emptyMap()) {
     class Word(val text: String, val score: Float) {
         /** Lower case with apostrophes dropped: "Don't" and "dont" share a key. */
         val key = keyOf(text)
@@ -42,7 +42,24 @@ class WordList(entries: List<Pair<String, Float>>) {
             } catch (e: Exception) {
                 // No list: the keyboard still types, without suggestions.
             }
-            return WordList(out)
+            val next = HashMap<String, List<String>>(8_000)
+            try {
+                context.assets.open("keyboard/en_next.txt").bufferedReader().useLines { lines -> next.putAll(parseNext(lines)) }
+            } catch (e: Exception) {
+                // No predictions: suggestions still work while typing.
+            }
+            return WordList(out, next)
+        }
+
+        /** "word next1 next2 ..." lines, as a map from the word's key. */
+        fun parseNext(lines: Sequence<String>): Map<String, List<String>> {
+            val out = HashMap<String, List<String>>()
+            for (line in lines) {
+                if (line.isEmpty() || line[0] == '#') continue
+                val parts = line.split(' ').filter { it.isNotEmpty() }
+                if (parts.size > 1) out[keyOf(parts[0])] = parts.drop(1)
+            }
+            return out
         }
 
         /** Keys next to each other on the letter rows, for cheaper "fat finger" mistakes. */
@@ -98,6 +115,10 @@ class WordList(entries: List<Pair<String, Float>>) {
 
     /** Words you've typed that the list didn't have, with how often. */
     private val learned = HashMap<String, Int>()
+    /** What usually comes next, from the bundled pairs. */
+    private val nextWords: Map<String, List<String>> = next
+    /** Pairs you've typed, "word next" with how often. Two words only, never more. */
+    private val pairs = HashMap<String, Int>()
 
     init {
         words = entries.map { Word(it.first, it.second) }
@@ -136,6 +157,34 @@ class WordList(entries: List<Pair<String, Float>>) {
     }
 
     fun forget(word: String) = synchronized(learned) { learned.remove(word) }
+
+    fun learnedPairs(): Map<String, Int> = synchronized(pairs) { HashMap(pairs) }
+
+    fun setPairs(p: Map<String, Int>) = synchronized(pairs) {
+        pairs.clear()
+        pairs.putAll(p)
+    }
+
+    /** Count that you typed [next] straight after [prev]. */
+    fun learnPair(prev: String, next: String): Boolean {
+        if (prev.isEmpty() || next.length < 1 || (prev + next).any { !it.isLetter() && it != '\'' }) return false
+        synchronized(pairs) {
+            val k = keyOf(prev) + " " + next
+            pairs[k] = (pairs[k] ?: 0) + 1
+            if (pairs.size > 2000) pairs.entries.minByOrNull { it.value }?.let { pairs.remove(it.key) }
+        }
+        return true
+    }
+
+    /** Words likely to come after [prev]: yours first once you've used a pair twice, then the usual ones. */
+    fun predict(prev: String, n: Int = 3): List<String> {
+        val k = keyOf(prev)
+        if (k.isEmpty()) return emptyList()
+        val mine = synchronized(pairs) {
+            pairs.entries.filter { it.value >= 2 && it.key.startsWith("$k ") }.sortedByDescending { it.value }.map { it.key.substringAfter(' ') }
+        }
+        return (mine + (nextWords[k] ?: emptyList())).distinctBy { keyOf(it) }.take(n)
+    }
 
     /** Is this a real word, from the list or one you've taught it? */
     fun known(typed: String): Boolean {

@@ -158,7 +158,7 @@ class KeyboardTest {
 
     @Test
     fun everyLookDrawsAndTheSheetIsSaved() {
-        assertEquals(5, KeyboardLooks.ALL.size)
+        assertEquals(9, KeyboardLooks.ALL.size)
         val prefs = Prefs(ctx)
         prefs.kbSplit = "off"
         prefs.kbColors = intArrayOf(0xFF102030.toInt(), 0xFF305070.toInt(), 0xFFFFEEDD.toInt(), 0xFF203040.toInt(), 0xFFFF8800.toInt())
@@ -188,7 +188,8 @@ class KeyboardTest {
     private fun wordRig(): Rig {
         val r = rig()
         r.board.typist.words = WordList(File("src/main/assets/keyboard/en_words.txt").readLines()
-            .filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.substringBefore(' ') to it.substringAfter(' ').toFloat() })
+            .filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.substringBefore(' ') to it.substringAfter(' ').toFloat() },
+            WordList.parseNext(File("src/main/assets/keyboard/en_next.txt").readLines().asSequence()))
         return r
     }
 
@@ -219,6 +220,95 @@ class KeyboardTest {
         pw.board.typist.words = r.board.typist.words
         for (c in "teh ") pw.board.typist.type(c.toString())
         assertEquals("teh ", pw.box.text.toString())
+    }
+
+    @Test
+    fun predictsTheNextWordAndLearnsYourPairs() {
+        Clips.clear()
+        val r = wordRig()
+        val t = r.board.typist
+        for (c in "see ") t.type(c.toString())
+        assertTrue(t.bar.toString(), "you" in t.bar)
+        assertEquals(-1, t.barPick) // space never puts a prediction in by itself
+        t.pick(t.bar.indexOf("you"))
+        assertEquals("See you ", r.box.text.toString())
+        // After a full stop there's no word to go on.
+        for (c in "soon. ") t.type(c.toString())
+        assertTrue(t.bar.toString(), t.bar.isEmpty())
+        // Pairs you type twice come first.
+        val w = t.words!!
+        for (c in "hockey tonight. hockey tonight. hockey ") t.type(c.toString())
+        assertEquals(t.bar.toString(), "tonight", w.predict("hockey", 1).single())
+        assertTrue(t.bar.toString(), "tonight" in t.bar)
+        assertTrue(t.pairsChanged)
+        assertTrue(w.learnedPairs().keys.any { it == "hockey tonight" })
+        // A fresh copy to paste wins the strip.
+        Clips.add("paste me")
+        t.refreshBar()
+        assertTrue(t.bar.isEmpty())
+        Clips.clear()
+        // Off switch.
+        t.predict = false
+        for (c in "see ") t.type(c.toString())
+        assertTrue(t.bar.isEmpty())
+    }
+
+    @Test
+    fun gifPageNeedsAKeyThenSearches() {
+        val prefs = Prefs(ctx)
+        prefs.kbGifKey = ""
+        val r = rig()
+        r.board.openGifs()
+        assertEquals(KeyLayouts.Mode.GIFS, r.board.typist.mode)
+        shot(r, "gifs-nokey.png")
+        prefs.kbGifKey = "test-key"
+        val g = rig()
+        g.box.setText("Hi ")
+        g.box.setSelection(3)
+        g.board.openGifs()
+        tap(g.board, KeyKind.GIF_SEARCH)
+        assertTrue(g.board.searching)
+        tap(g.board, KeyKind.CHAR, "c"); tap(g.board, KeyKind.CHAR, "a"); tap(g.board, KeyKind.CHAR, "t")
+        assertEquals("cat", g.board.searchText())
+        assertEquals("Hi ", g.box.text.toString()) // the app's box is left alone
+        shot(g, "gifs-search.png")
+        tap(g.board, KeyKind.ENTER)
+        assertFalse(g.board.searching)
+        assertEquals("cat", g.board.gifQuery)
+        assertEquals(KeyLayouts.Mode.GIFS, g.board.typist.mode)
+        // Back to letters types into the app again.
+        tap(g.board, KeyKind.ABC)
+        tap(g.board, KeyKind.CHAR, "o")
+        assertEquals("Hi o", g.box.text.toString().lowercase().replaceFirstChar { it.uppercase() })
+        prefs.kbGifKey = ""
+    }
+
+    @Test
+    fun readsGiphyAnswersAndOnlyHandsOutGifs() {
+        val json = """{"data":[{"id":"abc123","url":"https://giphy.com/gifs/abc123","images":{
+            "fixed_width_small":{"url":"https://media.giphy.com/a/100w.gif","width":"100","height":"80"},
+            "fixed_width_small_still":{"url":"https://media.giphy.com/a/100w_s.gif"},
+            "downsized":{"url":"https://media.giphy.com/a/giphy-downsized.gif"}}},
+            {"id":"nopics"}],"pagination":{}}"""
+        val list = Gifs.parse(json)
+        assertEquals(1, list.size)
+        assertEquals("https://media.giphy.com/a/giphy-downsized.gif", list[0].full)
+        assertEquals("https://giphy.com/gifs/abc123", list[0].page)
+        assertEquals(100, list[0].w)
+        assertTrue(Gifs.accepted(arrayOf("image/png", "image/gif")))
+        assertTrue(Gifs.accepted(arrayOf("image/*")))
+        assertFalse(Gifs.accepted(arrayOf("image/png")))
+        assertFalse(Gifs.accepted(null))
+        val f = File(Gifs.dir(ctx), "abc123.gif").apply { writeBytes(byteArrayOf(71, 73, 70)) }
+        val provider = GifProvider().apply { attachInfo(ctx, android.content.pm.ProviderInfo().apply { authority = ctx.packageName + ".gifs" }) }
+        assertEquals("image/gif", provider.getType(Gifs.uri(ctx, f)))
+        provider.openFile(Gifs.uri(ctx, f), "r").close()
+        for (bad in listOf("../prefs.xml", "abc123.png")) {
+            val thrown = try { provider.openFile(android.net.Uri.parse("content://${ctx.packageName}.gifs/$bad"), "r"); false } catch (e: Exception) { true }
+            assertTrue(bad, thrown)
+        }
+        val writes = try { provider.openFile(Gifs.uri(ctx, f), "w"); false } catch (e: SecurityException) { true }
+        assertTrue(writes)
     }
 
     @Test

@@ -547,14 +547,17 @@ class SettingsActivity : Activity() {
         toggleRow("Swipe trail", "A fading pixel trail follows your finger.", prefs.kbTrail) { v -> changed { prefs.kbTrail = v } }
         toggleRow("Word suggestions", "Three words above the keys. Tap one to put it in.", prefs.kbSuggest) { v -> changed { prefs.kbSuggest = v } }
         toggleRow("Autocorrect", "Fixes a typo when you press space. Press delete straight after to undo it, and it learns that word.", prefs.kbAutocorrect) { v -> changed { prefs.kbAutocorrect = v } }
-        toggleRow("Learn new words", "Words you type that aren't in the dictionary, like names. Single words only, never sentences. Kept on this phone, left out of backups.", prefs.kbLearn) { v -> changed { prefs.kbLearn = v } }
-        val learned = prefs.kbLearned.size
-        if (learned > 0) body.addView(Pixel.button(this, "FORGET LEARNED WORDS ($learned)", accent) {
+        toggleRow("Next-word prediction", "After a space, three words that usually come next. Tap one to put it in.", prefs.kbPredict) { v -> changed { prefs.kbPredict = v } }
+        toggleRow("Learn from my typing", "New words like names, and which two words you often put together, so predictions fit you. Pairs of words only, never whole sentences, nothing from password boxes. Kept on this phone, left out of backups.", prefs.kbLearn) { v -> changed { prefs.kbLearn = v } }
+        val learned = prefs.kbLearned.size + prefs.kbPairs.size
+        if (learned > 0) body.addView(Pixel.button(this, "FORGET WHAT IT LEARNED ($learned)", accent) {
             changed {
                 prefs.kbLearned = emptyMap()
+                prefs.kbPairs = emptyMap()
                 WordList.peek()?.setLearned(emptyMap())
+                WordList.peek()?.setPairs(emptyMap())
             }
-            Pixel.say(this, "Forgot $learned learned words.")
+            Pixel.say(this, "Forgot everything the keyboard learned.")
         }.full())
         body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
 
@@ -565,6 +568,33 @@ class SettingsActivity : Activity() {
             changed { prefs.kbClipboard = v }
             if (!v) Clips.clear()
         }
+
+        section("GIFS")
+        body.addView(note("Tap GIF on the strip above the keys. GIF search uses GIPHY (Tenor closed to apps in 2026), and GIPHY needs a key: sign in at developers.giphy.com, create an API app, and paste its key here. Only your GIF searches go to GIPHY, and only while the GIF page is open. The key stays on this phone."))
+        body.addView(android.widget.EditText(this).apply {
+            setText(prefs.kbGifKey)
+            hint = "GIPHY API key"
+            setHintTextColor(Pixel.MUTED)
+            setTextColor(Pixel.INK)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED, shadow = false)
+            val p = Pixel.dpi(context, 10)
+            setPadding(p, p, p, p)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) { prefs.kbGifKey = e.toString() }
+            })
+        }.full())
+        body.addView(Pixel.button(this, "GET A KEY AT GIPHY", accent) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://developers.giphy.com/dashboard/")))
+            } catch (e: Exception) {
+                Pixel.say(this, "No browser found. Open developers.giphy.com on any device.")
+            }
+        }.full())
 
         section("SPLIT KEYS")
         body.addView(note("Splits the letters in two with a gap in the middle, so each thumb has its own half. AUTO splits when the keyboard is wide: your Fold open, or a phone on its side."))

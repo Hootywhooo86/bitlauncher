@@ -34,13 +34,13 @@ import kotlin.math.roundToInt
 // ======================================================================= layouts
 
 /** What a key does. */
-enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, NONE }
+enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, GIF_GRID, GIF_SEARCH, NONE }
 
 /** One key: what it types, how wide it is (in key widths), and what holding it offers. */
 class Key(val kind: KeyKind, val text: String = "", val w: Float = 1f, val alts: String = "") {
     /** Toolbar keys and spacers have no key cap. */
     val bare get() = kind == KeyKind.GEAR || kind == KeyKind.HIDE || kind == KeyKind.SUGGEST || kind == KeyKind.NONE ||
-        kind == KeyKind.EMOJI_GRID || kind == KeyKind.EMOJI_TAB || kind == KeyKind.CLIP_LIST
+        kind == KeyKind.EMOJI_GRID || kind == KeyKind.EMOJI_TAB || kind == KeyKind.CLIP_LIST || kind == KeyKind.GIF_GRID
 }
 
 /** A row of keys; [inset] is empty room at each end, in key widths, and [h] its height in rows. */
@@ -48,7 +48,7 @@ class KeyRow(val keys: List<Key>, val h: Float = 1f, val inset: Float = 0f)
 
 object KeyLayouts {
     enum class Field { TEXT, EMAIL, URL, NUMBER, PHONE }
-    enum class Mode { LETTERS, SYMBOLS, SYMBOLS2, NUMBERS, EMOJI, CLIPS }
+    enum class Mode { LETTERS, SYMBOLS, SYMBOLS2, NUMBERS, EMOJI, CLIPS, GIFS }
 
     /** What sort of box is being typed into, from what the app says about it. */
     fun field(info: EditorInfo?): Field {
@@ -153,6 +153,11 @@ object KeyLayouts {
             KeyRow(listOf(Key(KeyKind.CLIP_LIST, w = 10f)), h = 3.86f),
             KeyRow(listOf(Key(KeyKind.ABC, "ABC", w = 1.5f), Key(KeyKind.CLEAR, "CLEAR ALL", w = 7f), Key(KeyKind.BACK, w = 1.5f))),
         )
+        Mode.GIFS -> listOf(
+            toolbar,
+            KeyRow(listOf(Key(KeyKind.GIF_GRID, w = 10f)), h = 3.86f),
+            KeyRow(listOf(Key(KeyKind.ABC, "ABC", w = 1.5f), Key(KeyKind.GIF_SEARCH, "Search GIFs", w = 7f), Key(KeyKind.BACK, w = 1.5f))),
+        )
         Mode.NUMBERS -> {
             fun k(s: String, alts: String = "") = Key(KeyKind.CHAR, s, w = 2.5f, alts = alts)
             val phone = field == Field.PHONE
@@ -178,6 +183,7 @@ object KeyLayouts {
     val NEXT = arrayOf(".....#...", ".....##..", "########.", "#########", "########.", ".....##..", ".....#...")
     val GLOBE = arrayOf("..#####..", ".#.#.#.#.", "#..#.#..#", "#########", "#..#.#..#", "#########", "#..#.#..#", ".#.#.#.#.", "..#####..")
     val GEAR = arrayOf("...#.#...", ".#.###.#.", "..#####..", "###...###", ".##...##.", "###...###", "..#####..", ".#.###.#.", "...#.#...")
+    val GIF = arrayOf(".###.###.####", "#.....#..#...", "#.##..#..###.", "#..#..#..#...", ".###.###.#...")
     val CLOCK = arrayOf("..#####..", ".#..#..#.", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#.", "..#####..")
     val SMILE = arrayOf("..#####..", ".#.....#.", "#..#.#..#", "#.......#", "#.#...#.#", "#..###..#", ".#.....#.", "..#####..")
     val CLIPBOARD = arrayOf("..##.##..", "####.####", "#.......#", "#.#####.#", "#.......#", "#.####..#", "#.......#", "#.#####.#", "#########")
@@ -199,6 +205,10 @@ object KeyboardLooks {
         Look("cartridge", "Cartridge", "Light grey plastic keys with a shine on top and a maroon Enter."),
         Look("lcd", "Pocket LCD", "Two-tone green, like an old handheld's screen."),
         Look("arcade", "Arcade", "Black panel, every key outlined and glowing in your accent."),
+        Look("terminal", "Terminal", "Green phosphor on black, like an old computer screen."),
+        Look("paper", "Paper", "Cream paper keys outlined in ink, like a sketch of a keyboard."),
+        Look("candy", "Candy", "Pastel pink keys with a sky-blue Enter."),
+        Look("ember", "Ember", "Glowing orange on charcoal, warm for night typing."),
         Look("custom", "Your colours", "Pick the background, keys, letters, special keys and Enter yourself."),
     )
 
@@ -221,6 +231,14 @@ object KeyboardLooks {
             0xFFA4304E.toInt(), 0xFFFFFFFF.toInt(), 0xFF4A4856.toInt(), bevel = 0x8CFFFFFF.toInt())
         "lcd" -> Palette(0xFFB6C795.toInt(), 0xFFA3B583.toInt(), 0xFF26331C.toInt(), 0xFF8C9C6E.toInt(), 0xFF26331C.toInt(),
             0xFF26331C.toInt(), 0xFFB6C795.toInt(), 0xFF7A8A5E.toInt())
+        "terminal" -> Palette(0xFF020A04.toInt(), 0xFF06160B.toInt(), 0xFF4DFF7A.toInt(), 0xFF041009.toInt(), 0xFF2FB052.toInt(),
+            0xFF4DFF7A.toInt(), 0xFF02140A.toInt(), 0xFF000000.toInt(), border = 0xFF1F7A3A.toInt())
+        "paper" -> Palette(0xFFEDE6D6.toInt(), 0xFFFBF8F0.toInt(), 0xFF22201C.toInt(), 0xFFDDD4C0.toInt(), 0xFF22201C.toInt(),
+            0xFF22201C.toInt(), 0xFFFBF8F0.toInt(), 0xFFC4BAA4.toInt(), border = 0xFF22201C.toInt())
+        "candy" -> Palette(0xFFFFD6E8.toInt(), 0xFFFFF4FA.toInt(), 0xFF7A2E5C.toInt(), 0xFFFFB3D4.toInt(), 0xFF7A2E5C.toInt(),
+            0xFF5BC0E6.toInt(), 0xFFFFFFFF.toInt(), 0xFFE59CBF.toInt(), bevel = 0xB0FFFFFF.toInt())
+        "ember" -> Palette(0xFF160906.toInt(), 0xFF2E1410.toInt(), 0xFFFFC07A.toInt(), 0xFF22100C.toInt(), 0xFFE08A4A.toInt(),
+            0xFFFF6A2A.toInt(), 0xFF160906.toInt(), 0xFF000000.toInt(), bevel = 0x40FF9A5A.toInt())
         "arcade" -> Palette(0xFF06060C.toInt(), 0xFF12121E.toInt(), accent, 0xFF0C0C16.toInt(), 0xFFB8B8D0.toInt(),
             accent, onColour(accent), 0xFF000000.toInt(), border = accent)
         else -> Palette(Pixel.BG, Pixel.PANEL, Pixel.INK, blend(Pixel.PANEL, Pixel.BG, 0.55f), Pixel.INK,
@@ -321,6 +339,13 @@ class Typist(private val host: KeyHost) {
     var suggest = true
     var correct = true
     var learn = true
+    var predict = true
+    /** True while the strip has something better to show between words (a fresh copy to paste). */
+    var stripBusy: () -> Boolean = { false }
+    /** The word just finished, for learning which words you put together. Null after punctuation. */
+    private var lastWord: String? = null
+    /** Set when a new pair was learned and not yet saved. */
+    var pairsChanged = false
     /** Called with each word you taught it, so it can be saved. */
     var onLearned: (() -> Unit)? = null
 
@@ -353,6 +378,7 @@ class Typist(private val host: KeyHost) {
 
     fun start(info: EditorInfo) {
         editor = info
+        lastWord = null
         shift = Shift.OFF
         word.clear()
         phantomSpace = false
@@ -404,6 +430,7 @@ class Typist(private val host: KeyHost) {
             // "word ," becomes "word, ".
             if (ic.getTextBeforeCursor(1, 0)?.toString() == " ") ic.deleteSurroundingText(1, 0)
             ic.commitText("$t ", 1)
+            lastWord = null
             // "word!! " and "word... " keep hugging the word.
             smartSpace = t[0] in "!?."
             if (fixed != null) undo = Triple(fixed.first, fixed.second, "$t ")
@@ -425,6 +452,7 @@ class Typist(private val host: KeyHost) {
             }
         }
         ic.commitText(t, 1)
+        if (t != " ") lastWord = null
         undo = if (fixed != null && ender) Triple(fixed.first, fixed.second, t) else null
         lastSpace = if (t == " ") now else 0
         // A space straight after a word: punctuation next tucks in against the word, like Gboard.
@@ -451,7 +479,15 @@ class Typist(private val host: KeyHost) {
         word.clear()
         swipeAlts = emptyList()
         if (final == typed && learn && !fromSwipe && words?.learn(typed) == true) onLearned?.invoke()
+        followed(final)
         return if (final != typed) typed to final else null
+    }
+
+    /** [w] went in: remember the pair it makes with the word before. */
+    private fun followed(w: String) {
+        val prev = lastWord
+        if (prev != null && learn && words?.learnPair(prev, w) == true) pairsChanged = true
+        lastWord = w
     }
 
     /** Cursor moved by a tap in the box: leave the word as it is. */
@@ -460,6 +496,7 @@ class Typist(private val host: KeyHost) {
         host.connection()?.finishComposingText()
         word.clear()
         swipeAlts = emptyList()
+        lastWord = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -470,6 +507,7 @@ class Typist(private val host: KeyHost) {
     fun delete(word: Boolean = false) {
         val ic = host.connection() ?: return
         lastSpace = 0
+        lastWord = null
         phantomSpace = false
         smartSpace = false
         if (this.word.isNotEmpty()) {
@@ -526,6 +564,7 @@ class Typist(private val host: KeyHost) {
         val ic = host.connection() ?: return
         lastSpace = 0
         finishWord(autocorrect = true)
+        lastWord = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -547,6 +586,7 @@ class Typist(private val host: KeyHost) {
         ic.finishComposingText()
         // Picking exactly what you typed teaches it.
         if (choice == typed && learn && words?.learn(typed) == true) onLearned?.invoke()
+        followed(choice)
         word.clear()
         swipeAlts = emptyList()
         undo = null
@@ -567,6 +607,7 @@ class Typist(private val host: KeyHost) {
         smartSpace = false
         swipeAlts = emptyList()
         undo = null
+        lastWord = null
         ic.commitText(text, 1)
         if (shift == Shift.ONCE) shift = Shift.OFF
         recap()
@@ -608,7 +649,12 @@ class Typist(private val host: KeyHost) {
             barFix = false
             return
         }
-        if (word.isEmpty()) { bar = emptyList(); barPick = -1; barFix = false; return }
+        if (word.isEmpty()) {
+            bar = arrange(predictions())
+            barPick = -1
+            barFix = false
+            return
+        }
         val typed = word.toString()
         val fix = if (correct) w.autocorrect(typed) else null
         val list = ArrayList<String>()
@@ -621,6 +667,22 @@ class Typist(private val host: KeyHost) {
         bar = arrange(top)
         barPick = if (bar.size >= 2) 1 else 0
         barFix = fix != null
+    }
+
+    /** Between words: what usually comes after the word just before the cursor. */
+    private fun predictions(): List<String> {
+        val w = words ?: return emptyList()
+        if (!predict || mode != KeyLayouts.Mode.LETTERS || stripBusy()) return emptyList()
+        val before = host.connection()?.getTextBeforeCursor(48, 0)?.toString() ?: return emptyList()
+        // Only right after "word " (not after "word. ", and not mid-word).
+        val prev = Regex("([A-Za-z']+) $").find(before)?.groupValues?.get(1) ?: return emptyList()
+        return w.predict(prev, 3).map {
+            when (shift) {
+                Shift.LOCK -> it.uppercase()
+                Shift.ONCE -> it.replaceFirstChar { c -> c.uppercase() }
+                Shift.OFF -> it
+            }
+        }
     }
 
     /** Best word in the middle, like most keyboards: [2nd, 1st, 3rd]. */
@@ -642,6 +704,7 @@ class Typist(private val host: KeyHost) {
     fun moveCursor(steps: Int) {
         val ic = host.connection() ?: return
         if (word.isNotEmpty()) finishWord(autocorrect = false)
+        lastWord = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -744,7 +807,15 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         private const val REPEAT_MS = 50L
     }
 
-    val typist = Typist(host)
+    /** While you type a GIF search, the keys type into the search box, not the app. */
+    internal var searching = false
+    private val searchBox by lazy { android.view.inputmethod.BaseInputConnection(this, true) }
+    internal fun searchText(): String = searchBox.editable?.toString().orEmpty()
+    private var realEditor = EditorInfo()
+
+    val typist = Typist(object : KeyHost by host {
+        override fun connection(): InputConnection? = if (searching) searchBox else host.connection()
+    })
     private var globe = false
     private var password = false
     private var look = "classic"
@@ -788,13 +859,15 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             val list = WordList.get(context)
             val prefs = Prefs(context)
             if (list.learnedWords().isEmpty()) list.setLearned(prefs.kbLearned)
+            if (list.learnedPairs().isEmpty()) list.setPairs(prefs.kbPairs)
             post {
                 typist.words = list
                 typist.refreshBar()
                 invalidate()
             }
         }.apply { isDaemon = true }.start()
-        Clips.onChange = { post { invalidate() } }
+        Clips.onChange = { post { typist.refreshBar(); invalidate() } }
+        typist.stripBusy = { clipboard && Clips.fresh() != null }
         typist.onLearned = {
             val list = typist.words
             if (list != null) Prefs(context).kbLearned = list.learnedWords()
@@ -816,6 +889,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         typist.suggest = p.kbSuggest
         typist.correct = p.kbAutocorrect
         typist.learn = p.kbLearn
+        typist.predict = p.kbPredict
         swipe = p.kbSwipe
         trail = p.kbTrail
         colours = p.kbColors
@@ -823,12 +897,15 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         clipboard = p.kbClipboard
         pixelEmoji = p.kbPixelEmoji
         recent = p.kbEmojiRecent
+        gifKey = p.kbGifKey.trim()
         hapticStyle = Haptics.style(if (haptic == "match") p.hapticStyle else haptic)
         motion = p.animations && android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
 
     fun start(info: EditorInfo, offerGlobe: Boolean) {
         readPrefs()
+        realEditor = info
+        searching = false
         globe = offerGlobe
         password = KeyLayouts.password(info)
         typist.start(info)
@@ -838,6 +915,12 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     }
 
     fun stop() {
+        // Pairs you typed are saved when the keyboard goes away, not on every word.
+        if (typist.pairsChanged) {
+            typist.words?.let { Prefs(context).kbPairs = it.learnedPairs() }
+            typist.pairsChanged = false
+        }
+        if (searching) { searching = false; typist.start(realEditor) }
         press?.let { cancelTimers() }
         press = null
         preview.dismiss()
@@ -987,8 +1070,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     /** The suggestion strip: three words, the one a space would put in in the middle. */
     private fun drawBar(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
+        if (searching) { drawSearchLine(canvas, r, pal); return }
         val words = typist.bar
-        if (words.isEmpty()) { drawTools(canvas, r, pal); return }
+        if (words.isEmpty() || toolsMode()) { drawTools(canvas, r, pal); return }
         val cell = r.width() / 3f
         for ((i, w) in words.withIndex()) {
             val slot = if (words.size == 1) 1 else i
@@ -1011,25 +1095,30 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         for (i in 1..2) canvas.drawRect(r.left + cell * i - b / 2, r.top + r.height() * 0.3f, r.left + cell * i + b / 2f, r.bottom - r.height() * 0.3f, paint)
     }
 
+    /** On the emoji, GIF and clipboard pages the strip always shows its tools. */
+    private fun toolsMode() = typist.mode == KeyLayouts.Mode.EMOJI || typist.mode == KeyLayouts.Mode.CLIPS || typist.mode == KeyLayouts.Mode.GIFS
+
     /** Between words the strip offers emoji, your latest copy, and the clipboard. */
     private fun drawTools(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
-        val cell = r.width() / 3f
+        // Five cells: emoji, GIFs, the latest copy (two cells wide), the clipboard.
+        val cell = r.width() / 5f
         val s = maxOf(1, (rowHeight() * 0.3f / 9).toInt())
         fun icon(slot: Int, sprite: Array<String>, on: Boolean) {
             val cx = r.left + cell * slot + cell / 2
             if (on) {
                 paint.color = withAlpha(pal.enter, 70)
-                canvas.drawRect(cx - rowHeight() * 0.5f, r.top + b, cx + rowHeight() * 0.5f, r.bottom - b, paint)
+                canvas.drawRect(cx - minOf(cell / 2, rowHeight() * 0.5f), r.top + b, cx + minOf(cell / 2, rowHeight() * 0.5f), r.bottom - b, paint)
             }
             sprite(canvas, sprite, cx, r.centerY(), s, if (on) pal.text else withAlpha(pal.text, 190))
         }
         icon(0, KeyLayouts.SMILE, typist.mode == KeyLayouts.Mode.EMOJI)
-        if (clipboard) icon(2, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
+        icon(1, KeyLayouts.GIF, typist.mode == KeyLayouts.Mode.GIFS)
+        if (clipboard) icon(4, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
         val fresh = if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh() else null
         if (fresh != null) {
             // The latest copy as a chip: tap it to paste.
-            val l = r.left + cell + b * 2
-            val rr = r.left + cell * 2 - b * 2
+            val l = r.left + cell * 2 + b * 2
+            val rr = r.left + cell * 4 - b * 2
             cut(canvas, l, r.top + b * 2, rr, r.bottom - b * 2, pal.special)
             text.textSize = rowHeight() * 0.24f
             var label = Clips.preview(fresh, 40)
@@ -1037,6 +1126,31 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             text.color = pal.specialText
             canvas.drawText(label, (l + rr) / 2, r.centerY() + text.textSize * 0.36f, text)
         }
+    }
+
+    /** While searching GIFs, the strip is the search box. */
+    private fun drawSearchLine(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
+        cut(canvas, r.left + b * 2, r.top + b * 2, r.right - b * 2, r.bottom - b * 2, pal.key)
+        val s = maxOf(1, (rowHeight() * 0.26f / 9).toInt())
+        sprite(canvas, KeyLayouts.SEARCH, r.left + rowHeight() * 0.45f, r.centerY(), s, withAlpha(pal.text, 170))
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = rowHeight() * 0.27f
+        val q = searchText()
+        val x = r.left + rowHeight() * 0.85f
+        var shown = q
+        while (shown.isNotEmpty() && text.measureText(shown) > r.width() - rowHeight() * 1.3f) shown = shown.drop(1)
+        if (q.isEmpty()) {
+            text.color = withAlpha(pal.text, 130)
+            canvas.drawText("Search GIPHY", x + b * 3, r.centerY() + text.textSize * 0.36f, text)
+        } else {
+            text.color = pal.text
+            canvas.drawText(shown, x, r.centerY() + text.textSize * 0.36f, text)
+        }
+        // A blocky cursor.
+        val cx = x + (if (q.isEmpty()) 0f else text.measureText(shown)) + b
+        paint.color = pal.enter
+        canvas.drawRect(cx, r.centerY() - text.textSize * 0.45f, cx + b * 2, r.centerY() + text.textSize * 0.45f, paint)
+        text.textAlign = Paint.Align.CENTER
     }
 
     private val crisp = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
@@ -1071,6 +1185,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             maxOf(0f, (emojiList().size + cols - 1) / cols * cellH - r.height())
         }
         KeyLayouts.Mode.CLIPS -> maxOf(0f, Clips.all().size * clipRowH() - r.height())
+        KeyLayouts.Mode.GIFS -> {
+            val (cols, _, cellH) = gifCells(r)
+            maxOf(0f, (gifs.size + cols - 1) / cols * cellH + rowHeight() * 0.4f - r.height())
+        }
         else -> 0f
     }
 
@@ -1169,6 +1287,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.SUGGEST -> { drawBar(canvas, r, pal); return }
             KeyKind.EMOJI_GRID -> { drawEmojiGrid(canvas, r, pal); return }
             KeyKind.CLIP_LIST -> { drawClips(canvas, r, pal); return }
+            KeyKind.GIF_GRID -> { drawGifs(canvas, r, pal); return }
             KeyKind.EMOJI_TAB -> {
                 val i = k.text.toInt()
                 if (i == emojiTab) {
@@ -1212,6 +1331,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val label = when (k.kind) {
             KeyKind.ENTER -> "GO"
             KeyKind.SPACE -> if (typist.mode == KeyLayouts.Mode.NUMBERS) "" else "English"
+            KeyKind.GIF_SEARCH -> if (gifQuery.isEmpty()) "Search GIFs" else "\u201C$gifQuery\u201D"
             KeyKind.CHAR -> typist.shown(k.text)
             else -> k.text
         }
@@ -1320,7 +1440,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val pr = Press(id, p, x, y)
         if (p.key.kind == KeyKind.CHAR && swipe && typist.mode == KeyLayouts.Mode.LETTERS && typist.wordHelp) pr.path += x to y
         press = pr
-        val scrolls = p.key.kind == KeyKind.EMOJI_GRID || p.key.kind == KeyKind.CLIP_LIST
+        val scrolls = p.key.kind == KeyKind.EMOJI_GRID || p.key.kind == KeyKind.CLIP_LIST || p.key.kind == KeyKind.GIF_GRID
         if (scrolls) pr.anchorX = scroll else feedback(p.key.kind)
         when (p.key.kind) {
             KeyKind.BACK -> {
@@ -1340,7 +1460,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     private fun move(p: Press, x: Float, y: Float) {
         val k = p.placed.key
-        if (k.kind == KeyKind.EMOJI_GRID || k.kind == KeyKind.CLIP_LIST) {
+        if (k.kind == KeyKind.EMOJI_GRID || k.kind == KeyKind.CLIP_LIST || k.kind == KeyKind.GIF_GRID) {
             // Drag the grid or list up and down; anchorX holds where the scroll started.
             if (!p.dragging && abs(y - p.downY) > rowHeight() * 0.2f) p.dragging = true
             if (p.dragging) {
@@ -1435,23 +1555,35 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 !p.held -> typist.type(k.text)
             }
             KeyKind.SPACE -> if (!p.dragging && !p.held) typist.type(" ")
-            KeyKind.ENTER -> typist.enter()
+            KeyKind.ENTER -> if (searching) endSearch(true) else typist.enter()
             KeyKind.SYM -> { typist.mode = KeyLayouts.Mode.SYMBOLS; requestLayout() }
             KeyKind.SYM2 -> { typist.mode = KeyLayouts.Mode.SYMBOLS2; requestLayout() }
             KeyKind.ABC -> { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
             KeyKind.GLOBE -> host.nextKeyboard()
             KeyKind.GEAR -> host.openSettings()
-            KeyKind.HIDE -> host.hide()
+            KeyKind.HIDE -> { if (searching) endSearch(false); host.hide() }
             KeyKind.SUGGEST -> {
                 val slot = ((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 3f)).toInt().coerceIn(0, 2)
                 val words = typist.bar
-                if (words.isEmpty()) tool(slot)
+                if (searching) endSearch(false)
+                else if (words.isEmpty() || toolsMode()) tool(((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 5f)).toInt().coerceIn(0, 4))
                 else {
                     val i = if (words.size == 1) (if (slot == 1) 0 else -1) else slot
                     if (i in words.indices) typist.pick(i)
                 }
             }
-            KeyKind.EMOJI -> openEmoji()
+            KeyKind.EMOJI -> { if (searching) endSearch(false); openEmoji() }
+            KeyKind.GIF_SEARCH -> beginSearch()
+            KeyKind.GIF_GRID -> if (!p.dragging) {
+                if (gifKey.isEmpty()) host.openSettings()
+                else {
+                    val r = p.placed.draw
+                    val (cols, cellW, cellH) = gifCells(r)
+                    val col = ((p.downX - r.left) / cellW).toInt()
+                    val i = ((p.downY - r.top + scroll) / cellH).toInt() * cols + col
+                    if (col in 0 until cols) gifs.getOrNull(i)?.let { sendGif(it) }
+                }
+            }
             KeyKind.EMOJI_TAB -> { emojiTab = k.text.toInt(); scroll = 0f }
             KeyKind.EMOJI_GRID -> if (!p.dragging) {
                 val r = p.placed.draw
@@ -1493,17 +1625,205 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (typist.mode == KeyLayouts.Mode.CLIPS) { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
     }
 
-    /** The strip between words: emoji, the latest copy, the clipboard. Tapping an open one closes it. */
+    /** The strip between words: emoji, GIFs, the latest copy, the clipboard. Tapping an open one closes it. */
     private fun tool(slot: Int) {
-        val back = { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
+        val back = { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); typist.refreshBar(); requestLayout() }
         when (slot) {
             0 -> if (typist.mode == KeyLayouts.Mode.EMOJI) back() else openEmoji()
-            1 -> if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh()?.let { paste(it) }
-            2 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
+            1 -> if (typist.mode == KeyLayouts.Mode.GIFS) back() else openGifs()
+            2, 3 -> if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh()?.let { paste(it) }
+            4 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
                 else if (typist.mode == KeyLayouts.Mode.CLIPS) back()
                 else { typist.mode = KeyLayouts.Mode.CLIPS; scroll = 0f; requestLayout() }
         }
         feedback(KeyKind.NONE)
+    }
+
+    // ------------------------------------------------------------------ GIFs
+
+    private var gifKey = ""
+    private var gifs: List<Gifs.Gif> = emptyList()
+    /** A sentence shown instead of GIFs: no key, no connection, nothing found. */
+    private var gifNote: String? = null
+    private var gifLoading = false
+    internal var gifQuery = ""
+    private val gifPics = HashMap<String, android.graphics.drawable.Drawable>()
+    private val gifPending = HashSet<String>()
+    private val gifPool by lazy { java.util.concurrent.Executors.newFixedThreadPool(3) { r -> Thread(r).apply { isDaemon = true } } }
+    /** Moving GIFs ask for a redraw each frame through this. */
+    private val gifRedraw = object : android.graphics.drawable.Drawable.Callback {
+        override fun invalidateDrawable(who: android.graphics.drawable.Drawable) { if (typist.mode == KeyLayouts.Mode.GIFS) postInvalidateOnAnimation() }
+        override fun scheduleDrawable(who: android.graphics.drawable.Drawable, what: Runnable, `when`: Long) { postDelayed(what, `when` - SystemClock.uptimeMillis()) }
+        override fun unscheduleDrawable(who: android.graphics.drawable.Drawable, what: Runnable) { removeCallbacks(what) }
+    }
+
+    internal fun openGifs() {
+        typist.mode = KeyLayouts.Mode.GIFS
+        scroll = 0f
+        requestLayout()
+        if (gifKey.isEmpty()) gifNote = "GIFs need a GIPHY key. Tap here to add it in keyboard settings."
+        else if (gifs.isEmpty() && !gifLoading) loadGifs(gifQuery)
+    }
+
+    private fun loadGifs(q: String) {
+        gifLoading = true
+        gifNote = null
+        gifQuery = q.trim()
+        gifs = emptyList()
+        gifPics.clear()
+        gifPending.clear()
+        scroll = 0f
+        invalidate()
+        val key = gifKey
+        val query = gifQuery
+        gifPool.execute {
+            val (list, note) = try {
+                Gifs.search(key, query).let { it to (if (it.isEmpty()) "No GIFs found for \u201C$query\u201D." else null) }
+            } catch (e: Gifs.GifError) {
+                emptyList<Gifs.Gif>() to e.message
+            } catch (e: Exception) {
+                emptyList<Gifs.Gif>() to "No connection. GIFs need the internet."
+            }
+            post {
+                if (query != gifQuery) return@post
+                gifs = list
+                gifNote = note
+                gifLoading = false
+                invalidate()
+            }
+        }
+    }
+
+    private fun beginSearch() {
+        if (gifKey.isEmpty()) { host.openSettings(); return }
+        searching = true
+        searchBox.editable?.clear()
+        typist.start(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+        })
+        builtFor = ""
+        requestLayout()
+    }
+
+    internal fun endSearch(run: Boolean) {
+        val q = searchText()
+        searching = false
+        typist.start(realEditor)
+        typist.mode = KeyLayouts.Mode.GIFS
+        builtFor = ""
+        requestLayout()
+        if (run) loadGifs(q)
+    }
+
+    private fun gifCells(r: RectF): Triple<Int, Float, Float> {
+        val cols = maxOf(2, (r.width() / Pixel.dpi(context, 130)).toInt())
+        val w = r.width() / cols
+        return Triple(cols, w, w * 0.72f)
+    }
+
+    private fun drawGifs(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
+        gifNote?.let { noteLines(canvas, r, pal, it); return }
+        if (gifLoading) { note(canvas, r, pal, "Loading GIFs\u2026"); return }
+        val (cols, cellW, cellH) = gifCells(r)
+        canvas.save()
+        canvas.clipRect(r)
+        val first = (scroll / cellH).toInt() * cols
+        for (i in first until gifs.size) {
+            val g = gifs[i]
+            val l = r.left + (i % cols) * cellW
+            val t = r.top + (i / cols) * cellH - scroll
+            if (t > r.bottom) break
+            val cell = RectF(l + b, t + b, l + cellW - b, t + cellH - b)
+            paint.color = pal.key
+            canvas.drawRect(cell, paint)
+            val d = gifPics[g.id]
+            if (d == null) { loadThumb(g); continue }
+            // Fill the cell, cropping the edges, like a photo grid.
+            val iw = maxOf(1, d.intrinsicWidth).toFloat()
+            val ih = maxOf(1, d.intrinsicHeight).toFloat()
+            val k = maxOf(cell.width() / iw, cell.height() / ih)
+            val w = iw * k
+            val h = ih * k
+            d.setBounds((cell.centerX() - w / 2).toInt(), (cell.centerY() - h / 2).toInt(), (cell.centerX() + w / 2).toInt(), (cell.centerY() + h / 2).toInt())
+            canvas.save()
+            canvas.clipRect(cell)
+            d.draw(canvas)
+            canvas.restore()
+        }
+        canvas.restore()
+        // GIPHY asks for its name on anything using its search.
+        text.textSize = rowHeight() * 0.18f
+        val label = "POWERED BY GIPHY"
+        val lw = text.measureText(label) + b * 6
+        paint.color = withAlpha(pal.bg, 220)
+        canvas.drawRect(r.right - lw - b * 2, r.bottom - rowHeight() * 0.3f, r.right - b * 2, r.bottom, paint)
+        text.color = withAlpha(pal.text, 200)
+        canvas.drawText(label, r.right - lw / 2 - b * 2, r.bottom - rowHeight() * 0.1f, text)
+        drawScrollbar(canvas, r, pal)
+    }
+
+    private fun loadThumb(g: Gifs.Gif) {
+        if (!gifPending.add(g.id)) return
+        gifPool.execute {
+            val d = try { Gifs.drawable(context, Gifs.fetch(g.preview, 3 shl 20)) } catch (e: Exception) { null }
+            post {
+                if (d != null && gifs.any { it.id == g.id }) {
+                    d.callback = gifRedraw
+                    gifPics[g.id] = d
+                    invalidate()
+                }
+            }
+        }
+    }
+
+    /** Fetch the full GIF and hand it to the app, or its link where the box only takes text. */
+    private fun sendGif(g: Gifs.Gif) {
+        feedback(KeyKind.CHAR)
+        Pixel.say(context, "Sending GIF\u2026")
+        gifPool.execute {
+            val result: Any = try {
+                val bytes = Gifs.fetch(g.full)
+                val f = java.io.File(Gifs.dir(context), g.id.filter { it.isLetterOrDigit() }.ifEmpty { "gif" } + ".gif")
+                f.writeBytes(bytes)
+                Gifs.tidy(context)
+                f
+            } catch (e: Gifs.GifError) {
+                e.message ?: "Couldn't send that GIF."
+            } catch (e: Exception) {
+                "No connection. Couldn't download that GIF."
+            }
+            post {
+                if (result is String) { Pixel.say(context, result); return@post }
+                val ic = host.connection() ?: return@post
+                typist.finishWord(autocorrect = false)
+                var sent = false
+                if (Build.VERSION.SDK_INT >= 25 && Gifs.accepted(realEditor.contentMimeTypes)) {
+                    val info = android.view.inputmethod.InputContentInfo(Gifs.uri(context, result as java.io.File),
+                        android.content.ClipDescription("GIF", arrayOf("image/gif")), android.net.Uri.parse(g.page))
+                    sent = try { ic.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) } catch (e: Exception) { false }
+                }
+                if (!sent) {
+                    typist.insert(g.page)
+                    Pixel.say(context, "This box doesn't take GIFs, so the link went in instead.")
+                }
+            }
+        }
+    }
+
+    private fun noteLines(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette, msg: String) {
+        text.textSize = rowHeight() * 0.25f
+        text.color = withAlpha(pal.text, 180)
+        val lines = ArrayList<String>()
+        var line = ""
+        for (w in msg.split(' ')) {
+            val t = if (line.isEmpty()) w else "$line $w"
+            if (text.measureText(t) > r.width() - b * 16 && line.isNotEmpty()) { lines += line; line = w } else line = t
+        }
+        if (line.isNotEmpty()) lines += line
+        val lh = text.textSize * 1.5f
+        var y = r.centerY() - (lines.size - 1) * lh / 2 + text.textSize * 0.36f
+        for (l in lines) { canvas.drawText(l, r.centerX(), y, text); y += lh }
     }
 
     /** Turn a finished swipe into words: where each letter key sits, then the word list does the rest. */

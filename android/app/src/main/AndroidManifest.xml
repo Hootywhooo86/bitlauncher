@@ -23,7 +23,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- The Today page's "Coming up" card, only once you tap Show my calendar. Read only. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Weather only, and only once you turn it on: rough location to Open-Meteo. -->
+    <!-- Weather (once you turn it on: rough location to Open-Meteo), and the keyboard's GIF page
+         (once you add a GIPHY key: your GIF searches go to GIPHY). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- A launcher has to see every app it can launch. -->
@@ -114,6 +115,13 @@
             android:theme="@style/Theme.Bit.Lock" />
 
         <!-- The pixel keyboard. Off until you turn it on in Android's keyboard settings. -->
+        <!-- GIFs the keyboard sends, read once by the app you're typing in. Not exported. -->
+        <provider
+            android:name=".GifProvider"
+            android:authorities="${applicationId}.gifs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".PixelKeyboard"
             android:exported="true"

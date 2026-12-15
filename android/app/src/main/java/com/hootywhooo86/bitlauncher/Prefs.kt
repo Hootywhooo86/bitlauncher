@@ -279,6 +279,22 @@ class Prefs(context: Context) {
     var kbTrail: Boolean
         get() = sp.getBoolean("kbTrail", true)
         set(v) = sp.edit().putBoolean("kbTrail", v).apply()
+    var kbPredict: Boolean
+        get() = sp.getBoolean("kbPredict", true)
+        set(v) = sp.edit().putBoolean("kbPredict", v).apply()
+    /** Word pairs you've typed ("see you"), with counts. Phone only, left out of backups like [kbLearned]. */
+    var kbPairs: Map<String, Int>
+        get() = try {
+            val o = org.json.JSONObject(sp.getString("kbPairs", "{}")!!)
+            o.keys().asSequence().associateWith { o.optInt(it, 1) }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        set(v) = sp.edit().putString("kbPairs", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+    /** Your GIPHY key for the GIF page. Stays on the phone and out of backups: it's yours. */
+    var kbGifKey: String
+        get() = sp.getString("kbGifKey", "") ?: ""
+        set(v) = sp.edit().putString("kbGifKey", v.trim()).apply()
     var kbClipboard: Boolean
         get() = sp.getBoolean("kbClipboard", true)
         set(v) = sp.edit().putBoolean("kbClipboard", v).apply()
@@ -529,6 +545,7 @@ class Prefs(context: Context) {
         .put("kbLearn", kbLearn)
         .put("kbSwipe", kbSwipe)
         .put("kbTrail", kbTrail)
+        .put("kbPredict", kbPredict)
         .put("kbClipboard", kbClipboard)
         .put("kbPixelEmoji", kbPixelEmoji)
         .put("kbSplit", kbSplit)
@@ -607,6 +624,7 @@ class Prefs(context: Context) {
         kbLearn = o.optBoolean("kbLearn", kbLearn)
         kbSwipe = o.optBoolean("kbSwipe", kbSwipe)
         kbTrail = o.optBoolean("kbTrail", kbTrail)
+        kbPredict = o.optBoolean("kbPredict", kbPredict)
         kbClipboard = o.optBoolean("kbClipboard", kbClipboard)
         kbPixelEmoji = o.optBoolean("kbPixelEmoji", kbPixelEmoji)
         kbSplit = o.optString("kbSplit", kbSplit)
