@@ -9,6 +9,7 @@ in en_words.txt, spelled as it is there (so "i" predicts as "I"). The word "." s
 start of a sentence.
 
     python3 scripts/build-keyboard-next.py <folder-of-gutenberg-txt>
+    python3 scripts/build-keyboard-next.py --refresh    # hand list only, over the existing file
 
 Run build-keyboard-words.py first. Output lines: "word total next:count next:count ...", best
 first, where total is how often the word was seen, so count/total is how likely each next word is.
@@ -24,7 +25,7 @@ FOLLOWERS = 24
 ARCHAIC = set("thee thou thy thine hath doth shalt wilt ye art nay twas tis whilst unto upon sir madam".split())
 # Everyday pairs, as "word: next next next". These go ahead of the book counts.
 MODERN = """
-i: am have was will don't think can just love know
+i: am have was will don't think can just love know want need got feel hope
 i'm: going not so on at just sure in
 i'll: be see let call text
 you: are have can know want guys
@@ -65,6 +66,27 @@ no: problem worries
 oh: my
 turn: on off
 for: the you sure
+want: to you it
+need: to a you
+is: it a the not
+it: is was works
+just: want need got
+please: help
+should: be have
+would: be you love
+could: you be
+that: is was
+this: is
+if: you i
+when: you i
+where: are is
+why: is are
+not: sure
+gonna: be
+got: it a to
+fix: the it this
+make: it the sure
+know: what how if
 """.strip().splitlines()
 
 
@@ -81,7 +103,8 @@ def main(gut):
 
     pairs = collections.defaultdict(collections.Counter)
     seen = collections.Counter()
-    for p in glob.glob(os.path.join(gut, "*.txt")):
+    refresh = gut == "--refresh"
+    for p in ([] if refresh else glob.glob(os.path.join(gut, "*.txt"))):
         text = open(p, encoding="utf-8", errors="ignore").read().replace("’", "'")
         a = text.find("*** START OF")
         b = text.find("*** END OF")
@@ -102,6 +125,13 @@ def main(gut):
                     seen[w] += 1
 
     out = {}
+    if refresh:
+        # Keep the book counts already built and lay the hand list over them again.
+        for line in open(OUT, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.split()
+            out[parts[0]] = (int(parts[1]), {t.rsplit(":", 1)[0]: int(t.rsplit(":", 1)[1]) for t in parts[2:]})
     for x, followers in pairs.items():
         name = "." if x == "." else known(x)
         if seen[x] < 20 or not name or x in ARCHAIC:

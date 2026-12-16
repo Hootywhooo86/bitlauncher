@@ -415,7 +415,9 @@ class Typist(private val host: KeyHost) {
 
     fun shown(text: String) = if (shift != Shift.OFF && mode == KeyLayouts.Mode.LETTERS) text.uppercase() else text
 
-    private fun isWordChar(t: String) = t.length == 1 && (t[0].isLetter() || (t[0] == '\'' && word.isNotEmpty()))
+    // A digit inside a word stays in it ("t9"), so a number-row slip can be fixed when it ends.
+    private fun isWordChar(t: String) = t.length == 1 && (t[0].isLetter() ||
+        ((t[0] == '\'' || t[0].isDigit()) && word.isNotEmpty() && word.any { it.isLetter() }))
 
     private val ENDERS = " .,!?;:\n"
 
@@ -488,20 +490,52 @@ class Typist(private val host: KeyHost) {
         val typed = word.toString()
         val fromSwipe = swipeAlts.isNotEmpty()
         val final = if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed, prevWord()) ?: typed else typed
-        ic.setComposingText(final, 1)
-        ic.finishComposingText()
+        // With this word in, a second look at the one before: "I cam here" -> "I can here".
+        val last = lastWord
+        val was = lastTyped
+        val second = if (autocorrect && correct && last != null && was != null) {
+            // The word being finished is still in the box as composing text: look past it.
+            val raw = textBefore(typed.length + last.length + 1 + 64)
+            val before = if (raw != null && raw.endsWith(typed)) raw.dropLast(typed.length) else raw
+            if (before != null && before.endsWith("$last ")) {
+                words?.reconsider(contextOf(before.dropLast(last.length + 1), needGap = true), was, last, final.substringBefore(' '))
+            } else null
+        } else null
+        if (second != null && last != null) {
+            ic.beginBatchEdit()
+            ic.setComposingText("", 1)
+            ic.deleteSurroundingText(last.length + 1, 0)
+            ic.commitText("$second $final", 1)
+            ic.endBatchEdit()
+            if (was == last) words?.unlearn(last)
+            lastWord = second
+        } else {
+            ic.setComposingText(final, 1)
+            ic.finishComposingText()
+        }
         word.clear()
         swipeAlts = emptyList()
         if (final == typed && learn && !fromSwipe && words?.learn(typed) == true) onLearned?.invoke()
-        followed(final)
-        return if (final != typed) typed to final else null
+        // A run-together pair goes in as two words.
+        final.split(' ').forEach { followed(it) }
+        // What you typed for it, for a second look once the next word is in. Not for swipes or splits.
+        lastTyped = if (!fromSwipe && !final.contains(' ')) typed else null
+        return when {
+            second != null -> "$last $typed" to "$second $final"
+            final != typed -> typed to final
+            else -> null
+        }
     }
+
+    /** What was typed for [lastWord] (before any fix), so it can get a second look. */
+    private var lastTyped: String? = null
 
     /** [w] went in: remember the pair it makes with the word before. */
     private fun followed(w: String) {
         val prev = lastWord
         if (prev != null && learn && words?.learnPair(prev, w) == true) pairsChanged = true
         lastWord = w
+        lastTyped = null
     }
 
     /**
@@ -558,7 +592,11 @@ class Typist(private val host: KeyHost) {
             if (ic.getTextBeforeCursor(fixed.length + sep.length, 0)?.toString() == fixed + sep) {
                 ic.deleteSurroundingText(fixed.length + sep.length, 0)
                 ic.commitText(typed, 1)
-                if (learn && words?.learn(typed) == true) onLearned?.invoke()
+                // Putting back what you typed means you meant it: it's a word from now on.
+                if (learn) {
+                    val kept = typed.split(' ').map { words?.keep(it) == true }
+                    if (kept.any { it }) onLearned?.invoke()
+                }
                 refreshBar()
                 return
             }

@@ -50,7 +50,8 @@ class KeyboardWordsTest {
         assertEquals("keyboard", list.autocorrect("keybaord"))
         assertEquals("hello", list.autocorrect("hrllo"))
         assertEquals("Monday", list.autocorrect("monday"))
-        for (w in listOf("its", "were", "well", "color", "colour", "hockey", "ok", "the", "cant")) assertNull(w, list.autocorrect(w))
+        assertEquals("can't", list.autocorrect("cant"))
+        for (w in listOf("its", "were", "well", "color", "colour", "hockey", "ok", "the", "apps", "it's", "that's", "phone's", "users'")) assertNull(w, list.autocorrect(w))
         assertNull(list.autocorrect("xqzvk")) // nothing close: left alone
     }
 
@@ -58,10 +59,71 @@ class KeyboardWordsTest {
     fun learnedWordsStopBeingCorrected() {
         val l = WordList(listOf("hello" to 10f, "help" to 9f))
         assertEquals("hello", l.autocorrect("hwllo"))
-        assertTrue(l.learn("Bitlauncher"))
+        // Once could be a slip; a few times and it's yours.
+        assertTrue(l.learn("Hwllo"))
+        assertTrue(!l.known("Hwllo"))
+        repeat(WordList.KEEP - 1) { l.learn("Hwllo") }
+        assertTrue(l.known("Hwllo"))
+        // Putting back what you typed after a fix keeps it straight away.
+        assertTrue(l.keep("Bitlauncher"))
         assertNull(l.autocorrect("Bitlauncher"))
         l.forget("Bitlauncher")
         assertTrue(!l.known("Bitlauncher"))
+    }
+
+    /** Typos from real messages typed on this keyboard, with the word before them. */
+    @Test
+    fun fixesTheSlipsPeopleActuallyMake() {
+        val cases = listOf(
+            // First key off by one: these could never be fixed before.
+            "using" to "jt" to "it", "is" to "jn" to "in", "in" to "rhe" to "the", "." to "yhe" to "the", "to" to "fo" to "do",
+            "." to "ehat" to "what", "i" to "ahve" to "have",
+            // The number row is right above the letters.
+            "." to "t9" to "to", "." to "els3" to "else",
+            // Space bar missed, or hit as N.
+            "am" to "usingntje" to "using the", "is" to "goingto" to "going to", "of" to "thebest" to "the best", "and" to "thenthe" to "then the",
+            // A real but rare word the sentence doesn't want.
+            "I" to "cam" to "can", "want" to "ti" to "to", "going" to "ti" to "to",
+            "i" to "wnat" to "want", "." to "wherr" to "where", "." to "auro" to "auto", "." to "Shouldnt" to "Shouldn't",
+            "." to "lets" to "let's", "." to "whats" to "what's", "on" to "mt" to "my", "thanks" to "fot" to "for",
+        )
+        val wrong = cases.filter { (pw, want) -> (list.autocorrect(pw.second, pw.first) ?: pw.second) != want }
+            .map { (pw, want) -> "${pw.second} -> ${list.autocorrect(pw.second, pw.first)} (want $want)" }
+        assertTrue(wrong.joinToString(), wrong.isEmpty())
+    }
+
+    @Test
+    fun leavesNamesNumbersAndRealWordsAlone() {
+        val text = "Hey are you coming over tonight? I can bring some food if you want. We should watch the game at my place. " +
+            "I think the keyboard is working better now. Let me know when you get home, I am going to the store first. " +
+            "My mom said she would pick us up at five. Did you see the new movie yet? It was so good and it's on Netflix. " +
+            "The car is in the shop again. I got a new phone last week. That's what's great about the apps on my phone's home screen. " +
+            "Thanks for the help today. Talk to you soon. What time is the meeting tomorrow? We use Kotlin and JSON at work. " +
+            "Send it to dan86 and grab the mp3. I opt in. Put it in the slot to the left."
+        val changed = ArrayList<String>()
+        for (sentence in text.split(Regex("[.!?]+"))) {
+            val ws = Regex("[A-Za-z0-9']+").findAll(sentence).map { it.value }.toList()
+            var prev: String? = "."
+            for ((i, w) in ws.withIndex()) {
+                list.autocorrect(w, prev)?.takeIf { it != w }?.let { changed += "$prev $w -> $it" }
+                if (i + 1 < ws.size) list.reconsider(prev, w, w, ws[i + 1])?.let { changed += "second look $prev $w ${ws[i + 1]} -> $it" }
+                prev = w
+            }
+        }
+        assertTrue(changed.joinToString(), changed.isEmpty())
+    }
+
+    @Test
+    fun aSecondLookOnceTheNextWordIsIn() {
+        // Left as typed, then the next word settles it.
+        assertEquals("can", list.reconsider("I", "cam", "cam", "do"))
+        assertEquals("in", list.reconsider("it", "jn", "jn", "the"))
+        // Fixed to the wrong word, then the next word says which.
+        assertEquals("how", list.reconsider(".", "hiw", "his", "are"))
+        // Nothing to change when the pair is fine.
+        assertNull(list.reconsider("the", "car", "car", "is"))
+        assertNull(list.reconsider("a", "lot", "lot", "of"))
+        assertNull(list.reconsider("thanks", "fot", "for", "it"))
     }
 
     @Test

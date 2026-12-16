@@ -2,61 +2,61 @@
 . 253953 I:23528 the:15028 he:10818 it:7802 and:7715 but:7270 she:5819 you:5279 what:3554 a:3252 they:3106 then:3029 there:3013 we:2835 no:2704 in:2696 oh:2623 when:2453 yes:2402 well:2393 this:2371 if:2291 my:2281 as:2142
 the 221649 same:2870 other:2082 door:2005 first:1933 old:1513 most:1467 house:1454 world:1385 count:1364 time:1220 whole:1195 room:1162 young:1070 last:1016 man:995 way:958 two:912 little:910 night:850 very:818 day:809 next:794 end:730 window:724
 and 146694 the:8605 I:5088 then:2932 a:2818 he:2635 that:2000 she:1550 his:1481 in:1375 when:1314 so:1296 it:1278 to:1206 as:1186 was:1150 you:1104 there:1021 they:1018 said:982 all:925 we:920 had:885 with:879 her:842
-to 112447 the:22489 be:22488 go:22487 do:22486 me:2846 see:2119 her:2111 have:2094 his:2084 him:1955 a:1829 make:1511 say:1495 my:1345 you:1321 get:1177 take:997 give:794 come:789 know:758 think:742 keep:694 look:650 it:650
-of 111821 the:24604 a:5461 his:4717 her:2655 my:2500 it:2146 them:1512 this:1366 that:1288 all:1269 their:1269 course:1139 your:917 him:889 our:851 an:834 which:706 those:684 these:604 God:553 you:551 its:545 what:534 us:530
+to 112447 the:22490 be:22489 go:22488 do:22487 me:2846 see:2119 her:2111 have:2094 his:2084 him:1955 a:1829 make:1511 say:1495 my:1345 you:1321 get:1177 take:997 give:794 come:789 know:758 think:742 keep:694 look:650 it:650
+of 111821 the:24605 a:5461 his:4717 her:2655 my:2500 it:2146 them:1512 this:1366 that:1288 all:1269 their:1269 course:1139 your:917 him:889 our:851 an:834 which:706 those:684 these:604 God:553 you:551 its:545 what:534 us:530
 a 90039 little:2564 man:1906 great:1305 very:1257 few:1230 good:1198 long:903 moment:854 word:527 new:513 most:455 small:447 large:410 bit:407 woman:404 minute:399 young:396 thing:382 time:381 sort:373 certain:365 hundred:307 day:280 week:277
-I 81369 am:16273 have:16272 was:16271 will:16270 don't:16269 think:16268 can:16267 just:16266 love:16265 know:16264 had:4009 could:2340 shall:1829 should:1778 do:1429 must:1156 did:1091 thought:1053 would:1038 saw:1007 never:828 said:746 felt:666 suppose:659 cannot:636 see:625
-in 65439 the:17792 a:17791 his:3515 my:1829 her:1691 this:1285 that:1024 their:943 which:926 all:796 it:792 an:633 your:593 one:514 such:485 its:443 some:428 order:369 every:369 our:345 spite:341 any:339 him:310 and:308
-it 53746 was:8538 is:6018 would:1327 to:1072 had:870 in:849 will:700 seemed:565 were:537 all:512 may:464 with:445 up:403 must:401 out:393 and:391 be:391 has:374 as:354 a:354 for:324 on:323 might:322 not:302
-that 52894 I:3794 he:3388 the:3131 is:2091 she:1685 it:1628 was:1299 you:1238 they:1105 we:735 there:626 had:613 a:524 of:517 his:453 in:429 my:403 this:402 if:386 all:333 would:326 which:324 time:312 her:309
+I 81369 am:16274 have:16273 was:16272 will:16271 don't:16270 think:16269 can:16268 just:16267 love:16266 know:16265 want:16264 need:16263 got:16262 feel:16261 hope:16260 had:4009 could:2340 shall:1829 should:1778 do:1429 must:1156 did:1091 thought:1053 would:1038 saw:1007 never:828 said:746 felt:666 suppose:659 cannot:636 see:625
+in 65439 the:17793 a:17792 his:3515 my:1829 her:1691 this:1285 that:1024 their:943 which:926 all:796 it:792 an:633 your:593 one:514 such:485 its:443 some:428 order:369 every:369 our:345 spite:341 any:339 him:310 and:308
+it 53746 is:10749 was:10748 works:10747 would:1327 to:1072 had:870 in:849 will:700 seemed:565 were:537 all:512 may:464 with:445 up:403 must:401 out:393 and:391 be:391 has:374 as:354 a:354 for:324 on:323 might:322 not:302
+that 52894 is:10578 was:10577 I:3794 he:3388 the:3131 she:1685 it:1628 you:1238 they:1105 we:735 there:626 had:613 a:524 of:517 his:453 in:429 my:403 this:402 if:386 all:333 would:326 which:324 time:312 her:309
 he 52177 was:5112 had:4870 said:2217 is:1781 would:1536 could:1295 has:1014 did:856 went:580 took:513 will:492 saw:481 looked:478 might:463 came:433 must:410 should:410 knew:372 asked:328 thought:321 answered:298 made:297 never:285 got:282
 was 50770 a:4030 the:2380 not:2111 in:1169 to:1127 so:919 no:803 very:674 all:498 going:467 at:442 an:436 that:414 now:413 as:396 only:390 still:377 quite:372 too:357 it:327 on:297 one:294 his:293 just:286
-you 42819 are:8563 have:8562 can:8561 know:8560 want:8559 guys:8558 will:1503 must:962 to:926 see:729 were:697 may:690 would:678 do:613 think:559 had:469 don't:402 not:381 and:379 shall:359 could:354 say:347 like:346 a:314 mean:306
+you 42819 are:8564 have:8563 can:8562 know:8561 want:8560 guys:8559 will:1503 must:962 to:926 see:729 were:697 may:690 would:678 do:613 think:559 had:469 don't:402 not:381 and:379 shall:359 could:354 say:347 like:346 a:314 mean:306
 his 40139 own:1428 head:1108 hand:923 eyes:922 face:674 hands:489 wife:436 father:399 life:324 mind:320 heart:314 way:291 mouth:253 feet:245 lips:242 name:234 mother:234 arms:231 back:230 pocket:214 voice:211 arm:200 hat:196 son:173
 as 34257 if:2514 I:2461 he:2439 the:2209 a:2014 she:1407 to:1354 it:1178 they:1059 you:954 well:866 we:643 much:641 soon:535 though:408 for:393 in:288 that:275 his:262 an:257 far:255 long:252 possible:238 my:199
 with 33887 a:5019 the:4662 his:1814 her:1313 him:952 an:794 me:789 my:635 you:597 all:577 it:477 their:467 them:400 which:398 that:384 such:360 one:311 its:286 your:268 this:261 some:250 us:244 great:196 what:174
-for 32544 the:6508 you:6507 sure:6506 a:2991 it:1063 me:997 her:858 I:829 his:748 him:732 my:565 he:554 that:508 some:454 all:375 an:346 this:312 your:306 them:305 she:300 their:295 ever:242 us:241 they:220 one:203
+for 32544 the:6509 you:6508 sure:6507 a:2991 it:1063 me:997 her:858 I:829 his:748 him:732 my:565 he:554 that:508 some:454 all:375 an:346 this:312 your:306 them:305 she:300 their:295 ever:242 us:241 they:220 one:203
 her 32336 to:846 own:676 eyes:497 head:468 hand:464 face:406 in:401 father:355 mother:328 with:317 husband:314 and:292 hands:280 a:234 that:204 heart:203 arms:181 as:178 little:167 sister:158 lips:155 mind:151 at:151 cunt:151
 had 30744 been:3764 a:1474 not:1290 the:697 to:680 no:678 never:566 come:431 seen:409 done:373 taken:362 gone:357 made:353 just:289 left:250 ever:248 given:245 had:227 heard:225 already:223 so:203 got:203 passed:192 an:192
 but 28627 I:2718 the:1979 he:1246 it:1152 she:746 a:731 you:633 that:556 they:465 as:458 in:457 to:452 there:437 when:435 not:404 if:372 what:362 one:317 this:304 for:284 we:276 his:261 now:236 at:220
-not 28086 to:1427 a:1014 be:1003 the:735 know:654 have:579 so:464 only:412 been:399 in:357 at:322 yet:288 think:267 even:254 like:225 see:221 that:221 for:208 of:177 help:176 go:173 quite:172 come:172 one:168
-my 27054 way:5410 phone:5409 mom:5408 dad:5407 dear:1254 own:823 father:536 heart:489 life:421 mind:378 head:359 eyes:343 friend:328 mother:311 hand:310 prick:286 sister:222 brother:194 wife:187 hands:187 face:185 house:174 word:169 poor:147 soul:140 darling:140 first:139
+not 28086 sure:5617 to:1427 a:1014 be:1003 the:735 know:654 have:579 so:464 only:412 been:399 in:357 at:322 yet:288 think:267 even:254 like:225 see:221 that:221 for:208 of:177 help:176 go:173 quite:172 come:172 one:168
+my 27054 way:5411 phone:5410 mom:5409 dad:5408 dear:1254 own:823 father:536 heart:489 life:421 mind:378 head:359 eyes:343 friend:328 mother:311 hand:310 prick:286 sister:222 brother:194 wife:187 hands:187 face:185 house:174 word:169 poor:147 soul:140 darling:140 first:139
 she 26552 was:2954 had:2703 said:1026 could:893 is:800 would:784 did:574 has:374 went:304 saw:265 felt:261 looked:257 thought:255 will:251 might:245 came:234 must:223 knew:220 should:210 took:205 cried:182 asked:173 never:153 found:150
-at 25823 the:6498 home:6497 work:6496 last:1249 all:1204 once:1166 least:820 a:804 his:764 her:685 this:635 me:574 first:574 him:517 that:474 my:413 it:407 length:326 any:298 one:262 night:253 present:217 your:188 them:160 their:145
-on 24826 my:7970 the:7969 his:1544 a:1197 her:985 it:423 to:386 that:353 this:334 him:313 one:305 which:295 their:286 me:275 your:264 board:202 earth:190 with:179 them:173 our:150 all:147 its:142 you:135 in:131
-be 23935 there:4787 home:4786 back:4785 a:1277 the:753 so:444 in:432 sure:345 done:339 no:291 able:285 very:262 seen:258 as:213 more:207 of:199 to:195 at:190 made:177 an:166 found:159 taken:149 all:142 it:123 quite:121 happy:120 called:118
+at 25823 the:6499 home:6498 work:6497 last:1249 all:1204 once:1166 least:820 a:804 his:764 her:685 this:635 me:574 first:574 him:517 that:474 my:413 it:407 length:326 any:298 one:262 night:253 present:217 your:188 them:160 their:145
+on 24826 my:7971 the:7970 his:1544 a:1197 her:985 it:423 to:386 that:353 this:334 him:313 one:305 which:295 their:286 me:275 your:264 board:202 earth:190 with:179 them:173 our:150 all:147 its:142 you:135 in:131
+be 23935 there:4788 home:4787 back:4786 a:1277 the:753 so:444 in:432 sure:345 done:339 no:291 able:285 very:262 seen:258 as:213 more:207 of:199 to:195 at:190 made:177 an:166 found:159 taken:149 all:142 it:123 quite:121 happy:120 called:118
 me 23348 to:1874 that:638 in:620 a:574 with:453 the:434 and:432 as:345 for:276 at:226 so:198 of:193 from:184 by:182 on:169 what:161 out:155 if:151 all:141 up:138 into:122 when:113 again:99 I:97
 him 21554 to:1396 in:719 and:493 that:477 with:457 a:453 the:365 as:342 for:304 on:245 at:232 by:214 from:201 up:196 out:184 of:164 into:162 so:146 when:106 all:104 he:98 down:94 I:93 what:88
-have 21411 a:4282 to:4281 fun:4280 you:4279 been:2591 no:664 the:579 not:489 done:435 had:383 seen:379 made:276 it:267 heard:229 I:203 said:195 thought:185 never:180 come:180 some:177 given:174 got:170 gone:159 any:136 already:134
+have 21411 a:4283 to:4282 fun:4281 you:4280 been:2591 no:664 the:579 not:489 done:435 had:383 seen:379 made:276 it:267 heard:229 I:203 said:195 thought:185 never:180 come:180 some:177 given:174 got:170 gone:159 any:136 already:134
 all 19796 the:3359 that:743 this:537 his:443 right:398 my:372 over:352 her:304 of:285 these:273 about:264 in:259 I:245 day:229 was:206 to:186 things:179 their:174 at:151 round:143 other:139 night:137 sorts:131 men:121
-so 18879 much:3775 good:3774 that:1035 I:775 he:422 long:410 many:409 far:391 she:252 as:252 the:249 well:211 very:204 they:199 we:194 it:190 you:141 to:141 little:126 often:124 great:102 on:102 soon:100 glad:78
+so 18879 much:3776 good:3775 that:1035 I:775 he:422 long:410 many:409 far:391 she:252 as:252 the:249 well:211 very:204 they:199 we:194 it:190 you:141 to:141 little:126 often:124 great:102 on:102 soon:100 glad:78
 by 18758 the:4835 a:1292 his:590 her:374 this:355 which:325 my:254 their:226 any:219 an:203 some:201 that:194 one:168 no:162 him:155 all:143 it:132 its:118 your:116 them:107 me:95 such:90 and:83 what:78
 said 18578 the:2142 he:1283 I:697 to:681 she:488 that:295 it:243 in:154 nothing:150 Holmes:148 Mary:143 Albert:143 Joe:139 Anne:123 a:120 madame:104 miss:100 scrooge:86 with:83 my:77 meg:75 valentine:71 this:64 lord:58
 they 17101 were:2101 are:1273 had:1272 have:525 would:463 could:340 will:293 all:278 did:242 went:235 came:188 say:182 might:178 should:170 must:166 may:161 can:143 do:136 saw:119 found:115 said:112 got:106 both:104 made:103
-this 16317 is:967 was:669 time:621 morning:307 moment:220 way:201 man:163 world:158 day:135 one:112 very:106 I:94 place:89 to:89 evening:88 house:75 the:75 case:72 little:72 last:71 letter:70 afternoon:68 matter:65 country:64
+this 16317 is:3263 was:669 time:621 morning:307 moment:220 way:201 man:163 world:158 day:135 one:112 very:106 I:94 place:89 to:89 evening:88 house:75 the:75 case:72 little:72 last:71 letter:70 afternoon:68 matter:65 country:64
 which 15927 I:1295 he:1185 was:976 is:871 the:861 had:600 she:521 they:345 we:309 it:294 you:292 were:248 are:227 would:184 a:159 made:131 seemed:130 has:120 will:105 his:103 in:100 might:88 to:87 her:82
 from 15301 the:4670 his:927 a:577 her:548 my:358 him:317 me:251 their:226 that:224 which:213 this:208 it:199 one:170 all:157 its:153 time:128 you:126 them:119 your:119 any:108 behind:96 under:91 an:88 what:86
-no 13823 problem:2764 worries:2763 more:874 one:755 longer:483 doubt:456 other:295 man:199 time:174 use:167 means:138 matter:115 such:102 answer:100 harm:87 good:83 idea:78 need:78 sooner:76 reason:71 sign:71 less:69 wonder:68 further:68 right:67 great:67
+no 13823 problem:2765 worries:2764 more:874 one:755 longer:483 doubt:456 other:295 man:199 time:174 use:167 means:138 matter:115 such:102 answer:100 harm:87 good:83 idea:78 need:78 sooner:76 reason:71 sign:71 less:69 wonder:68 further:68 right:67 great:67
 there 13710 was:3037 is:1860 were:844 are:643 be:198 in:150 he:149 had:138 to:134 would:125 will:104 a:103 and:98 came:97 must:94 can:87 for:85 could:84 I:83 ain't:78 any:75 she:72 may:69 with:64
 one 13692 of:2384 day:329 another:299 side:238 thing:224 to:224 who:216 hand:162 and:155 or:154 in:146 that:142 man:141 is:130 was:129 could:115 night:101 would:95 can:93 else:86 with:85 time:83 after:80 by:77
 or 13559 the:576 a:574 two:531 three:308 not:243 to:231 other:229 rather:196 in:169 any:150 four:137 I:130 of:127 by:126 that:116 even:108 so:107 at:107 more:105 else:101 something:79 if:79 some:78 his:76
-when 13400 I:2233 he:1763 the:1582 she:973 they:787 you:627 we:615 it:462 a:321 his:119 my:114 there:105 all:102 her:90 one:78 that:74 this:64 in:60 at:56 once:46 an:34 I'm:34 our:33 your:31
+when 13400 you:2680 I:2679 he:1763 the:1582 she:973 they:787 we:615 it:462 a:321 his:119 my:114 there:105 all:102 her:90 one:78 that:74 this:64 in:60 at:56 once:46 an:34 I'm:34 our:33 your:31
 we 13331 were:922 are:904 have:855 had:784 shall:527 must:433 can:324 will:315 could:300 should:297 all:250 may:250 went:213 got:183 do:168 know:132 saw:113 might:111 did:106 both:97 found:97 would:95 came:95 was:95
-if 13223 you:2022 I:1844 he:1631 it:964 she:729 the:708 they:607 we:420 there:264 a:260 not:190 that:153 any:128 to:122 this:106 his:101 my:98 one:88 ever:87 in:63 your:63 all:62 by:61 so:57
-what 12880 are:2576 is:2575 time:2574 do:2573 I:1010 he:594 a:577 you:562 was:512 it:378 they:309 she:299 the:273 did:261 to:246 had:187 we:162 would:160 has:156 does:155 can:127 have:127 could:107 will:105 shall:100
-would 11775 be:1988 have:1727 not:1077 you:236 do:191 never:190 go:148 make:141 take:141 come:139 give:127 say:106 like:91 rather:85 he:69 soon:69 think:67 get:64 find:62 it:61 seem:61 only:56 see:54 probably:53
-are 11759 you:2352 we:2350 not:700 the:540 to:287 a:275 all:250 so:205 in:202 very:170 going:152 they:123 no:108 always:93 right:86 as:83 too:82 at:78 now:71 quite:68 only:65 still:65 my:63 but:61
+if 13223 you:2644 I:2643 he:1631 it:964 she:729 the:708 they:607 we:420 there:264 a:260 not:190 that:153 any:128 to:122 this:106 his:101 my:98 one:88 ever:87 in:63 your:63 all:62 by:61 so:57
+what 12880 are:2577 is:2576 time:2575 do:2574 I:1010 he:594 a:577 you:562 was:512 it:378 they:309 she:299 the:273 did:261 to:246 had:187 we:162 would:160 has:156 does:155 can:127 have:127 could:107 will:105 shall:100
+would 11775 be:2355 you:2354 love:2353 have:1727 not:1077 do:191 never:190 go:148 make:141 take:141 come:139 give:127 say:106 like:91 rather:85 he:69 soon:69 think:67 get:64 find:62 it:61 seem:61 only:56 see:54 probably:53
+are 11759 you:2354 we:2352 not:700 the:540 to:287 a:275 all:250 so:205 in:202 very:170 going:152 they:123 no:108 always:93 right:86 as:83 too:82 at:78 now:71 quite:68 only:65 still:65 my:63 but:61
 an 11538 hour:649 old:456 instant:267 end:183 air:158 idea:124 expression:104 excellent:102 opportunity:99 effort:74 eye:68 angel:67 inch:67 odd:63 open:61 immense:60 account:60 assembly:57 evening:56 answer:50 enemy:50 English:49 easy:49 iron:48
 out 11484 of:3439 to:469 the:468 in:327 and:293 a:279 his:256 with:216 for:212 on:193 at:192 into:174 from:154 her:131 that:103 again:93 by:81 as:77 my:73 there:64 what:59 all:58 before:40 through:39
 them 11226 to:575 in:399 all:319 that:219 with:192 as:174 and:172 a:144 for:131 on:123 out:122 from:121 the:120 up:113 at:109 by:96 both:93 into:89 was:72 down:57 again:57 back:56 of:54 over:52
 up 11039 to:1128 the:1080 and:958 in:611 a:392 with:364 his:318 at:265 her:254 my:192 on:157 for:156 from:143 by:133 into:125 again:109 there:103 all:101 as:93 their:71 your:63 like:60 of:59 here:52
 then 11021 he:824 the:656 I:554 she:369 you:211 they:210 we:165 a:164 it:163 to:121 there:119 in:78 said:77 that:72 all:66 went:57 with:56 came:52 turned:49 took:46 his:45 be:45 at:43 and:43
-do 10343 you:2080 not:1599 it:582 so:304 with:259 I:192 the:155 that:149 anything:137 as:128 what:125 for:119 to:117 nothing:94 something:77 they:70 my:68 me:65 in:64 a:63 all:63 any:62 this:60 but:55
-will 9811 be:1962 not:792 you:483 have:247 do:246 go:174 never:161 tell:142 come:141 give:140 make:139 find:134 soon:119 take:114 see:106 of:81 I:58 say:56 only:50 bring:50 he:48 keep:46 try:45 show:44
+do 10343 you:2081 not:1599 it:582 so:304 with:259 I:192 the:155 that:149 anything:137 as:128 what:125 for:119 to:117 nothing:94 something:77 they:70 my:68 me:65 in:64 a:63 all:63 any:62 this:60 but:55
+will 9811 be:1963 not:792 you:483 have:247 do:246 go:174 never:161 tell:142 come:141 give:140 make:139 find:134 soon:119 take:114 see:106 of:81 I:58 say:56 only:50 bring:50 he:48 keep:46 try:45 show:44
 their 9772 own:450 heads:138 hands:129 eyes:125 way:118 lives:78 faces:68 feet:61 hearts:47 first:44 mouths:43 children:42 names:41 mother:41 being:39 father:38 little:37 places:36 arms:36 work:35 minds:34 backs:34 long:31 conversation:30
 your 9708 own:342 father:199 Excellency:155 mother:122 head:113 life:104 name:97 eyes:94 heart:84 hand:81 friend:79 pardon:79 mind:74 majesty:71 house:65 sister:63 hands:60 friends:54 hair:54 wife:52 uncle:48 tongue:48 husband:45 little:43
 been 9630 a:510 so:267 in:263 the:254 to:139 at:107 there:103 able:102 made:97 very:86 more:78 for:72 taken:70 here:69 an:67 no:53 seen:52 doing:51 his:50 done:50 my:49 on:48 too:48 brought:46
-could 9404 not:2190 be:620 have:540 see:536 do:225 only:167 hear:154 get:144 I:137 hardly:134 you:121 never:120 make:100 find:83 go:76 he:70 tell:68 scarcely:64 think:60 give:52 she:52 say:50 no:49 feel:47
+could 9404 you:2191 not:2190 be:2190 have:540 see:536 do:225 only:167 hear:154 get:144 I:137 hardly:134 never:120 make:100 find:83 go:76 he:70 tell:68 scarcely:64 think:60 give:52 she:52 say:50 no:49 feel:47
 who 9046 had:1159 was:808 is:452 has:289 are:283 have:251 were:238 would:189 could:176 will:118 can:88 knows:83 came:83 knew:81 did:76 seemed:57 never:52 made:49 in:48 should:45 it:45 sat:44 told:42 might:41
 now 8834 and:327 I:304 that:251 the:155 you:126 to:125 in:116 it:97 he:87 she:74 we:73 a:73 for:69 at:52 with:50 be:48 as:46 on:39 they:37 what:36 is:34 let:33 if:32 then:29
 very 8396 well:444 much:436 good:246 little:166 soon:111 few:97 kind:93 glad:82 bad:79 long:79 happy:78 pretty:73 great:69 fine:67 likely:62 different:60 hard:59 sorry:56 true:54 often:52 ill:51 nice:49 near:47 far:47
@@ -67,18 +67,18 @@ man 8034 who:414 of:334 in:276 to:191 is:176 was:161 and:159 with:143 that:137 h
 time 7430 to:661 of:270 I:236 he:196 in:188 for:166 and:155 the:153 that:122 she:102 when:94 was:74 they:68 with:66 after:61 it:61 you:60 we:58 before:56 a:55 as:55 is:47 had:45 or:41
 some 7369 of:647 time:409 other:160 one:145 day:114 way:91 little:84 sort:70 minutes:63 more:55 kind:53 days:52 years:45 people:45 new:44 few:39 old:36 great:35 such:35 good:35 things:32 degree:32 water:32 money:31
 little 7232 girl:192 while:129 more:104 of:104 thing:81 man:79 to:74 pearl:71 girls:62 time:53 house:49 way:48 boy:46 child:42 bit:41 in:41 room:41 and:41 things:39 tailor:34 red:33 fellow:32 distance:31 longer:26
-did 7094 you:2694 not:2693 he:264 I:222 it:206 the:189 so:184 she:112 they:71 this:46 that:45 his:45 as:35 a:34 in:32 what:28 come:27 her:26 bloom:26 all:25 at:22 we:22 with:21 to:21
+did 7094 you:2695 not:2693 he:264 I:222 it:206 the:189 so:184 she:112 they:71 this:46 that:45 his:45 as:35 a:34 in:32 what:28 come:27 her:26 bloom:26 all:25 at:22 we:22 with:21 to:21
 about 6897 the:1028 it:649 to:362 her:275 him:274 a:241 that:166 me:145 his:133 in:127 them:102 this:88 my:87 you:86 two:76 half:70 with:68 and:64 as:55 five:51 three:48 your:45 what:44 ten:43
-see 6753 you:1350 the:629 him:399 that:367 it:302 her:240 how:220 what:218 me:197 a:197 if:175 them:126 his:98 my:76 no:75 I:65 in:60 nothing:57 your:57 this:48 anything:46 us:46 and:46 whether:41
+see 6753 you:1351 the:629 him:399 that:367 it:302 her:240 how:220 what:218 me:197 a:197 if:175 them:126 his:98 my:76 no:75 I:65 in:60 nothing:57 your:57 this:48 anything:46 us:46 and:46 whether:41
 down 6647 the:862 to:612 on:450 and:358 in:297 at:159 into:153 by:128 with:127 a:122 again:120 his:117 from:110 there:107 her:86 for:65 here:48 my:48 beside:41 as:41 before:35 through:28 like:25 over:24
 any 6424 other:448 more:324 of:313 thing:309 one:264 rate:139 man:135 time:89 way:89 such:76 body:75 longer:72 kind:52 good:46 means:41 particular:38 harm:36 case:33 place:33 part:28 person:28 further:27 moment:27 sort:26
 than 6369 the:622 I:378 a:356 ever:278 that:241 to:219 he:210 any:165 you:159 she:140 in:102 his:99 it:98 usual:98 they:96 before:87 once:86 one:81 we:67 all:64 my:59 this:58 her:56 by:51
-know 6344 what:603 that:534 how:319 it:261 the:254 you:168 I:155 not:154 of:124 where:101 him:100 whether:90 nothing:81 all:81 who:76 me:72 anything:66 why:62 her:55 he:54 about:51 my:50 if:49 his:46
+know 6344 what:1268 how:1267 if:1266 that:534 it:261 the:254 you:168 I:155 not:154 of:124 where:101 him:100 whether:90 nothing:81 all:81 who:76 me:72 anything:66 why:62 her:55 he:54 about:51 my:50 his:46
 over 6338 the:1595 his:381 her:285 to:261 it:237 and:228 a:165 him:159 me:150 my:142 again:91 with:90 in:88 them:85 their:73 all:66 this:57 there:53 that:52 your:44 you:35 some:34 us:32 our:31
 only 5934 a:348 to:274 one:246 the:241 in:103 by:99 of:79 for:78 that:77 be:72 two:58 just:56 as:50 thing:45 an:42 I:41 had:40 half:39 when:37 knew:36 his:36 been:36 once:30 because:30
 before 5906 the:778 I:384 he:296 him:288 me:199 you:181 she:171 her:147 it:136 we:135 they:115 his:111 my:107 us:96 a:89 them:87 that:49 this:41 in:33 and:31 long:31 their:27 any:24 our:21
-how 5792 are:1158 about:1157 is:1156 was:1155 to:392 much:256 I:235 he:214 can:195 it:193 do:192 the:192 could:179 long:157 many:147 you:137 did:126 she:112 they:97 far:55 we:53 very:46 a:44 little:42 shall:42
-good 5787 morning:1157 night:1156 luck:1155 deal:188 to:141 as:137 and:134 for:102 fortune:91 time:85 enough:77 man:61 day:58 of:55 a:46 God:45 fellow:42 in:39 thing:39 old:39 or:39 sense:37 many:37 friend:35
+how 5792 are:1159 about:1158 is:1157 was:1156 to:392 much:256 I:235 he:214 can:195 it:193 do:192 the:192 could:179 long:157 many:147 you:137 did:126 she:112 they:97 far:55 we:53 very:46 a:44 little:42 shall:42
+good 5787 morning:1158 night:1157 luck:1156 deal:188 to:141 as:137 and:134 for:102 fortune:91 time:85 enough:77 man:61 day:58 of:55 a:46 God:45 fellow:42 in:39 thing:39 old:39 or:39 sense:37 many:37 friend:35
 such 5756 a:1920 as:476 an:405 things:124 was:81 is:55 thing:45 men:31 cases:27 times:27 another:23 words:23 good:21 matters:20 manner:20 circumstances:18 were:17 occasions:16 are:16 time:16 very:15 of:14 places:13 exquisite:13
 never 5732 seen:194 been:170 had:164 mind:157 be:148 have:147 to:141 saw:141 heard:115 see:110 thought:94 was:83 did:77 could:59 before:55 know:54 knew:53 do:51 forget:51 in:51 said:47 will:47 so:44 get:43
 other 5707 side:195 hand:106 things:95 people:87 men:82 way:75 day:72 than:63 in:61 of:55 and:50 man:47 with:46 times:41 end:41 was:37 two:36 places:31 boys:31 thing:29 girls:29 time:27 world:27 a:25
@@ -90,8 +90,8 @@ again 5370 and:188 to:167 in:135 with:90 the:87 he:51 I:50 at:44 for:42 as:40 on
 much 5338 as:490 to:249 more:238 of:222 the:186 for:134 better:115 in:113 about:65 that:59 obliged:54 like:49 less:45 I:40 trouble:35 at:34 too:34 longer:33 time:32 so:31 pleased:27 on:26 good:25 and:24
 our 5225 saviour:183 own:146 lives:68 way:68 friend:50 house:48 little:43 eyes:41 old:41 hands:37 first:34 best:29 minds:28 heads:27 mutual:25 dear:24 senses:23 hearts:23 conversation:23 journey:23 two:21 work:21 orgies:21 visitor:20
 two 5218 or:301 of:158 years:117 days:109 men:108 hours:99 hundred:83 young:72 months:66 o'clock:56 and:50 to:43 friends:42 little:38 things:37 hands:36 minutes:35 feet:34 more:33 gentlemen:32 children:32 fingers:32 were:31 women:30
-can 5217 you:1043 I:1042 we:1041 be:478 do:238 see:144 tell:125 never:109 make:106 have:105 get:101 only:89 say:76 go:68 it:66 hardly:62 find:55 give:54 imagine:46 he:37 help:36 take:34 come:33 bear:33
-should 5204 be:945 have:686 not:386 like:172 think:119 I:114 never:101 come:77 say:74 go:66 do:64 take:63 you:56 he:51 ever:42 we:42 know:40 make:40 get:35 see:34 live:27 find:25 give:24 wish:22
+can 5217 you:1044 I:1043 we:1042 be:478 do:238 see:144 tell:125 never:109 make:106 have:105 get:101 only:89 say:76 go:68 it:66 hardly:62 find:55 give:54 imagine:46 he:37 help:36 take:34 come:33 bear:33
+should 5204 be:1040 have:1039 not:386 like:172 think:119 I:114 never:101 come:77 say:74 go:66 do:64 take:63 you:56 he:51 ever:42 we:42 know:40 make:40 get:35 see:34 live:27 find:25 give:24 wish:22
 made 5189 a:636 me:322 the:319 her:281 him:239 up:199 no:173 it:166 to:149 of:140 his:123 for:92 an:87 my:87 by:85 them:79 in:73 out:63 you:60 some:45 so:30 that:29 this:29 such:29
 go 5079 to:809 on:369 and:330 out:195 back:162 in:145 into:145 home:139 with:135 away:124 down:104 up:70 there:57 for:52 by:51 through:43 a:42 at:39 about:38 over:33 alone:32 round:31 off:30 upstairs:27
 us 5048 to:277 all:157 in:127 a:99 that:89 go:76 the:76 and:72 at:66 with:63 both:56 for:51 from:50 on:45 as:42 have:37 of:33 out:33 by:32 now:31 is:27 into:26 so:24 be:24
@@ -101,9 +101,9 @@ say 4813 that:395 to:184 it:173 you:111 so:104 a:98 I:91 nothing:89 he:78 the:70
 first 4677 time:270 to:130 of:96 I:88 place:73 thing:66 and:62 day:52 he:42 in:40 sight:31 one:28 came:28 night:27 the:27 watch:27 that:24 she:23 saw:22 act:20 with:20 a:18 was:18 step:18
 way 4574 of:406 to:402 in:94 and:91 that:87 through:74 he:71 for:62 out:56 I:54 with:51 you:42 home:40 down:37 off:37 into:36 as:33 they:33 back:32 the:30 it:30 or:29 up:28 from:28
 came 4551 to:869 in:280 out:207 back:204 into:171 up:156 from:143 the:116 down:110 a:109 and:107 on:92 over:91 home:84 running:52 here:42 forward:42 near:40 with:36 at:36 through:33 along:30 round:29 away:28
-where 4542 the:695 he:461 I:330 it:209 is:200 she:183 they:183 we:138 you:138 there:118 are:110 a:108 to:66 did:55 his:54 was:49 do:40 no:38 my:33 all:29 have:23 were:21 does:20 that:20
+where 4542 are:908 is:907 the:695 he:461 I:330 it:209 she:183 they:183 we:138 you:138 there:118 a:108 to:66 did:55 his:54 was:49 do:40 no:38 my:33 all:29 have:23 were:21 does:20 that:20
 here 4533 and:268 is:241 I:135 in:103 to:99 was:81 he:74 are:64 the:51 we:51 it:51 a:47 you:44 at:42 comes:42 on:41 again:39 for:38 they:38 she:35 with:30 that:25 all:24 before:22
-too 4493 much:898 late:162 far:63 long:57 well:56 great:51 soon:46 young:41 many:39 good:37 bad:33 often:30 hard:27 little:26 large:24 strong:24 small:24 old:24 big:23 weak:22 tired:21 hot:21 early:19 heavy:19
+too 4493 much:899 late:162 far:63 long:57 well:56 great:51 soon:46 young:41 many:39 good:37 bad:33 often:30 hard:27 little:26 large:24 strong:24 small:24 old:24 big:23 weak:22 tired:21 hot:21 early:19 heavy:19
 shall 4492 be:698 not:326 have:287 I:264 we:137 never:127 see:126 go:88 come:73 take:63 get:60 soon:55 do:49 know:42 find:40 always:38 try:37 you:35 ever:33 think:33 say:33 die:31 tell:29 keep:29
 day 4491 of:195 and:144 I:101 to:95 before:91 after:87 or:85 in:82 he:76 was:76 when:74 the:67 for:48 she:44 at:43 on:38 long:37 that:37 with:37 by:33 we:30 you:29 had:27 is:26
 think 4463 of:691 that:392 I:348 it:340 you:219 so:154 he:134 the:108 she:75 we:68 they:65 about:65 me:41 not:37 a:37 how:36 there:35 its:35 what:31 to:26 him:25 this:24 her:20 you're:20
@@ -116,7 +116,7 @@ away 4067 from:364 with:188 in:173 to:170 the:155 and:123 at:83 by:68 as:45 his:
 hand 3955 and:216 to:208 on:174 in:152 of:131 over:62 with:62 was:56 that:43 at:42 as:31 a:29 into:25 under:25 across:24 he:23 the:22 from:20 up:18 against:18 down:18 towards:18 for:17 which:17
 every 3929 day:294 one:235 man:190 thing:152 time:99 body:92 night:79 morning:76 way:75 moment:67 other:67 word:47 now:47 year:39 little:38 side:35 evening:33 minute:32 step:32 hour:30 part:25 respect:24 direction:24 particular:24
 great 3918 deal:249 many:73 and:69 a:60 pleasure:45 city:25 part:22 house:22 comfort:22 difficulty:22 delight:21 distance:21 surprise:21 man:19 God:19 Oz:19 big:18 relief:17 was:17 hurry:16 difference:15 satisfaction:15 care:15 trouble:14
-just 3914 as:538 now:203 the:135 a:120 then:100 like:85 what:81 at:81 to:77 before:60 in:58 been:52 so:46 one:40 come:35 going:33 after:32 left:27 got:26 for:25 let:22 about:21 beginning:20 think:20
+just 3914 want:782 need:781 got:780 as:538 now:203 the:135 a:120 then:100 like:85 what:81 at:81 to:77 before:60 in:58 been:52 so:46 one:40 come:35 going:33 after:32 left:27 for:25 let:22 about:21 beginning:20 think:20
 himself 3897 to:225 in:194 with:131 and:108 on:100 up:90 at:66 into:65 that:63 a:63 down:57 as:55 by:54 the:50 from:49 for:48 of:46 out:41 had:28 was:26 so:25 is:13 against:13 would:12
 might 3886 be:847 have:696 not:190 as:75 see:47 do:42 come:40 say:35 well:34 take:33 think:32 get:28 make:27 find:25 go:24 happen:23 I:19 possibly:17 hear:15 call:14 like:14 now:14 almost:14 turn:13
 most 3849 of:244 part:87 delicious:59 beautiful:45 exquisite:40 men:33 agreeable:31 likely:30 interesting:29 important:27 delightful:25 to:25 extraordinary:24 perfect:22 natural:20 exciting:20 excellent:19 wonderful:17 precious:17 remarkable:17 charming:16 people:15 fortunate:15 happy:15
@@ -126,7 +126,7 @@ eyes 3751 and:194 were:178 of:164 on:121 to:92 that:80 fixed:49 in:49 with:45 ha
 these 3742 words:198 things:169 are:132 two:130 were:124 men:50 three:48 days:46 people:42 last:29 circumstances:24 little:19 details:19 papers:18 times:17 questions:17 fellows:16 occasions:16 gentlemen:16 rooms:16 creatures:15 I:15 reflections:14 thoughts:14
 night 3684 and:124 of:101 before:85 in:83 I:74 was:70 he:63 when:52 to:50 the:49 at:43 with:39 after:33 that:32 she:30 for:28 we:27 came:25 had:22 on:22 is:21 by:19 or:16 as:15
 still 3684 more:185 in:119 and:78 the:72 a:71 I:55 as:49 to:46 be:39 he:38 on:36 at:35 it:30 alive:27 further:27 have:25 with:25 she:23 held:23 remained:22 there:21 greater:19 continued:18 less:18
-make 3668 a:423 the:260 it:243 me:162 him:161 you:142 her:124 them:103 up:97 no:95 an:82 out:76 my:61 any:60 his:59 of:51 such:44 one:43 us:41 your:39 haste:39 yourself:34 use:34 sure:31
+make 3668 it:733 the:732 sure:731 a:423 me:162 him:161 you:142 her:124 them:103 up:97 no:95 an:82 out:76 my:61 any:60 his:59 of:51 such:44 one:43 us:41 your:39 haste:39 yourself:34 use:34
 being 3644 a:223 the:146 in:111 so:95 able:49 of:37 at:36 made:29 very:27 taken:26 there:25 seen:25 an:25 no:24 to:22 too:21 as:21 left:20 all:20 now:19 brought:18 married:17 alone:17 done:16
 head 3612 and:239 of:234 to:148 in:110 on:84 with:67 was:64 down:46 as:41 at:34 that:33 is:33 against:30 out:28 for:25 from:24 over:22 again:20 up:19 or:18 like:18 a:17 back:15 off:15
 last 3611 night:304 he:101 of:83 I:77 the:73 time:71 she:59 words:50 to:43 week:41 year:39 they:34 day:32 in:30 and:29 it:29 word:24 we:23 three:22 two:20 long:20 man:20 few:19 thing:18
@@ -139,14 +139,14 @@ though 3423 he:331 I:319 it:279 the:249 she:158 they:157 not:101 in:68 a:64 you:
 looked 3364 at:854 up:201 as:109 out:103 like:101 so:88 in:80 round:77 around:76 down:73 on:67 about:67 into:59 for:55 back:50 very:38 over:33 to:33 forward:28 a:27 more:26 all:25 after:25 with:24
 life 3351 of:174 and:151 is:106 was:92 in:86 to:86 had:47 that:46 as:30 for:30 he:29 with:24 I:23 has:21 which:20 into:19 or:19 would:18 by:18 on:17 before:16 itself:15 you:14 again:13
 men 3346 and:147 to:117 are:111 of:109 in:100 who:96 were:83 that:72 have:58 had:45 would:29 with:28 from:28 may:24 on:23 as:20 will:20 call:20 can:19 at:18 came:17 shall:16 like:15 whom:15
-get 3320 home:664 there:663 a:205 the:188 up:165 out:152 to:133 into:126 on:121 it:121 away:87 in:77 him:76 rid:67 back:63 some:55 my:54 them:48 at:47 his:46 her:43 me:42 over:42 you:34 off:32
+get 3320 home:665 there:664 a:205 the:188 up:165 out:152 to:133 into:126 on:121 it:121 away:87 in:77 him:76 rid:67 back:63 some:55 my:54 them:48 at:47 his:46 her:43 me:42 over:42 you:34 off:32
 take 3315 the:328 a:296 it:292 care:197 me:115 her:96 him:94 my:90 place:76 your:70 up:69 you:68 his:66 this:59 off:58 away:56 them:55 that:44 no:43 to:43 some:43 in:42 any:39 an:33
 yet 3298 I:199 it:141 the:113 he:97 to:73 in:61 a:57 they:49 there:44 you:42 been:38 not:37 so:33 that:33 had:32 be:28 more:28 when:28 she:27 this:25 we:24 if:23 his:23 no:21
 while 3280 the:412 I:324 he:276 she:162 they:92 we:89 you:87 his:74 to:66 it:53 in:53 her:38 a:36 my:32 all:28 with:18 this:17 their:16 at:16 on:15 there:14 that:14 ago:12 waiting:12
 look 3270 at:747 of:166 like:84 out:78 in:74 for:74 here:74 on:63 so:61 as:58 up:56 after:55 and:54 to:50 into:45 about:44 back:38 that:37 round:36 over:29 well:28 which:28 down:26 around:26
 saw 3266 the:452 him:289 that:273 a:248 her:162 it:124 in:73 me:73 his:65 you:56 them:51 nothing:43 my:38 no:36 this:27 something:26 what:26 such:22 with:22 how:21 at:21 all:20 and:20 an:19
-got 3261 to:379 up:261 a:244 into:159 the:152 out:122 it:91 on:76 in:75 his:54 her:47 back:46 no:45 him:43 home:43 my:42 there:40 down:38 so:35 some:34 any:34 over:30 through:29 away:26
-let 3254 me:814 us:813 him:325 her:192 the:176 it:162 them:157 you:101 go:41 on:36 your:35 that:32 his:27 my:27 a:25 alone:25 fall:24 out:24 down:23 this:18 loose:14 himself:14 our:12 in:12
+got 3261 it:652 a:651 to:650 up:261 into:159 the:152 out:122 on:76 in:75 his:54 her:47 back:46 no:45 him:43 home:43 my:42 there:40 down:38 so:35 some:34 any:34 over:30 through:29 away:26
+let 3254 me:815 us:814 him:325 her:192 the:176 it:162 them:157 you:101 go:41 on:36 your:35 that:32 his:27 my:27 a:25 alone:25 fall:24 out:24 down:23 this:18 loose:14 himself:14 our:12 in:12
 yes 3247 I:23 and:19 because:9 he:8 it:7 or:6 that:4 with:3 when:3 but:2 so:2 now:2 ill:2 by:2 hold:2 its:2 they:2 wait:2 there:2 to:2 my:2 you:2 indeed:2
 room 3236 and:169 to:107 was:100 in:99 with:89 for:78 where:52 at:45 of:32 that:23 on:23 as:21 he:20 which:19 after:15 had:14 she:14 I:14 door:14 when:13 the:13 again:12 they:11 without:11
 tell 3232 you:869 me:762 him:243 her:149 us:105 the:96 them:78 it:52 what:42 of:28 your:25 a:24 how:22 my:21 his:19 all:19 on:17 about:16 that:15 where:14 anyone:14 no:12 em:12 whether:10
@@ -159,7 +159,7 @@ once 3108 more:371 to:106 in:101 a:89 or:73 the:48 I:48 again:47 that:44 and:36 
 miss 3080 Evelyn:127 bates:104 smith:57 temple:54 Mary:49 Eyre:45 Taylor:41 Barry:35 Catherine:31 Lucy:26 baker:25 Jane:24 miller:22 Watson:22 Kennedy:21 march:20 hunter:18 Austen:17 Hawkins:16 Doolittle:16 stoner:15 Elizabeth:14 Nash:13 Campbell:11
 took 3072 the:432 a:294 it:218 her:154 up:152 his:152 him:113 out:95 my:92 me:91 off:80 place:77 to:71 them:47 their:42 care:42 no:41 from:34 an:28 in:27 leave:22 hold:22 us:21 possession:20
 thing 3056 to:185 that:169 in:130 I:100 is:91 for:85 was:74 of:64 as:61 he:53 which:40 like:39 it:35 and:28 about:26 she:26 you:24 else:23 has:19 so:19 with:19 on:18 than:17 had:17
-oh 3053 my:610 dear:43 no:34 yes:33 God:6 come:4 lord:4 you:3 how:3 that:3 do:2 very:2 bother:2 for:2
+oh 3053 my:611 dear:43 no:34 yes:33 God:6 come:4 lord:4 you:3 how:3 that:3 do:2 very:2 bother:2 for:2
 right 3023 to:311 of:161 hand:117 and:100 in:80 whale:43 away:39 now:31 off:31 down:29 up:27 over:25 along:23 out:21 for:19 side:18 into:18 arm:18 on:18 or:17 is:16 way:15 across:15 enough:14
 another 2998 man:56 time:53 and:42 of:40 thing:38 word:36 moment:35 to:32 in:27 one:26 way:18 with:18 world:18 for:18 place:18 as:17 day:17 person:16 little:16 that:16 minute:15 was:15 half:13 woman:12
 seemed 2954 to:1446 as:117 a:86 so:63 like:54 the:39 quite:38 that:33 very:32 in:29 more:23 not:21 rather:18 almost:18 an:18 at:16 no:12 hardly:11 all:11 too:10 but:10 only:10 on:9 ready:9
@@ -168,8 +168,8 @@ because 2911 I:387 he:330 it:267 the:221 they:207 she:187 you:146 of:97 there:62
 put 2875 it:344 on:266 the:245 his:173 in:154 her:144 out:107 to:96 a:94 up:80 into:79 them:78 down:74 my:69 him:69 me:58 your:50 an:41 off:36 you:33 that:24 away:24 all:22 together:21
 dear 2856 boy:149 fellow:88 friend:69 old:58 to:58 little:54 miss:53 me:50 count:48 aunt:42 father:36 Charlie:36 child:34 mother:29 Jane:27 mamma:27 girl:23 Charles:23 young:18 Joe:18 Albert:18 son:15 viscount:15 harry:14
 place 2811 of:195 in:173 where:111 to:109 for:91 and:58 was:55 is:45 with:36 as:35 at:34 on:33 the:30 that:23 I:20 it:19 by:17 like:16 he:16 between:15 had:14 you:14 a:14 among:10
-going 2810 to:1471 on:197 out:105 away:57 up:45 in:41 down:40 home:38 over:29 back:28 into:27 round:22 about:22 through:19 there:19 a:18 with:17 by:16 at:16 and:16 for:13 forward:12 from:12 off:12
-why 2808 should:176 did:143 I:134 do:128 not:112 don't:79 he:74 the:49 didn't:45 are:43 you:38 she:36 is:34 does:33 was:30 they:25 it:25 have:24 so:21 we:21 had:19 then:17 shouldn't:14 can't:13
+going 2810 to:1472 on:197 out:105 away:57 up:45 in:41 down:40 home:38 over:29 back:28 into:27 round:22 about:22 through:19 there:19 a:18 with:17 by:16 at:16 and:16 for:13 forward:12 from:12 off:12
+why 2808 is:561 are:560 should:176 did:143 I:134 do:128 not:112 don't:79 he:74 the:49 didn't:45 you:38 she:36 does:33 was:30 they:25 it:25 have:24 so:21 we:21 had:19 then:17 shouldn't:14 can't:13
 found 2806 the:257 that:216 it:194 a:190 in:127 out:116 him:101 her:97 myself:80 himself:74 herself:53 them:44 to:43 me:40 his:36 an:28 no:27 my:26 you:25 on:23 themselves:23 ourselves:23 nothing:21 she:18
 three 2758 times:161 days:155 or:137 months:108 years:96 of:86 weeks:66 hundred:64 o'clock:45 hours:43 men:32 minutes:29 miles:23 feet:23 gentlemen:23 in:22 thousand:20 young:16 inches:15 little:14 windows:14 and:14 cheers:14 quarters:14
 quite 2751 a:211 as:97 right:80 so:80 sure:70 well:43 the:42 alone:39 in:33 at:31 enough:30 still:27 true:25 an:25 understand:24 out:23 satisfied:23 close:22 ready:19 unconscious:18 another:18 dark:18 easy:17 certain:16
@@ -204,19 +204,19 @@ home 2189 to:117 and:107 with:76 in:75 again:46 from:44 for:42 at:32 the:19 by:1
 felt 2185 that:295 the:163 a:137 as:124 it:89 his:53 so:49 sure:34 for:33 no:31 in:30 like:29 her:28 my:27 at:26 quite:24 an:23 I:22 very:22 herself:17 all:16 himself:16 myself:16 rather:15
 knew 2161 that:330 it:132 the:122 what:111 not:75 how:72 nothing:70 he:68 of:50 him:47 her:46 where:42 I:42 she:35 you:31 all:31 no:27 a:26 his:24 to:21 well:21 there:20 was:19 at:17
 poor 2153 little:93 fellow:76 old:73 dear:59 girl:54 man:47 child:42 and:37 thing:35 woman:27 mother:26 boy:26 devil:24 Lucy:23 miss:21 father:18 lad:18 things:18 soul:17 young:13 sister:13 as:11 children:11 mans:10
-its 2121 a:424 not:423 the:130 all:113 so:80 no:46 too:39 only:37 very:37 just:36 like:31 my:28 an:23 as:22 in:21 been:19 hard:17 really:15 quite:15 your:15 such:15 because:14 time:14 better:13
+its 2121 a:425 not:424 the:130 all:113 so:80 no:46 too:39 only:37 very:37 just:36 like:31 my:28 an:23 as:22 in:21 been:19 hard:17 really:15 quite:15 your:15 such:15 because:14 time:14 better:13
 side 2103 of:583 by:71 and:66 to:50 with:25 in:21 the:21 was:14 door:10 were:8 a:8 on:8 as:8 he:7 is:7 or:7 into:6 had:6 you:6 for:6 stood:5 that:5 like:5 I:5
 morning 2047 to:61 I:61 the:52 and:45 of:43 when:35 he:32 at:25 in:25 was:24 after:23 she:21 with:19 had:17 we:17 that:16 came:15 till:13 before:12 on:11 air:10 for:10 a:10 it:9
 world 2046 to:98 of:63 was:46 and:43 is:42 in:37 that:28 for:25 with:22 would:21 as:18 but:14 has:12 which:12 without:12 will:12 had:11 at:11 by:11 the:10 a:10 who:9 could:9 were:8
 against 2045 the:779 her:98 a:95 him:91 his:90 it:77 my:75 me:56 you:37 them:31 all:28 us:23 this:23 their:21 that:18 any:17 each:17 your:16 an:15 which:14 reason:14 one:13 whom:13 such:9
 enough 2045 to:698 for:213 of:86 in:40 that:24 now:14 yet:14 when:13 and:12 about:9 as:8 with:7 at:7 from:7 I:6 on:6 the:6 he:6 without:6 by:5 already:5 or:4 not:4 known:4
 new 2043 York:70 and:59 England:57 testament:54 to:41 life:24 clothes:20 idea:18 one:16 way:15 world:14 moon:14 acquaintance:13 ones:13 man:12 things:11 year:11 years:11 suit:10 south:10 hat:9 scene:9 name:8 dress:8
-want 2033 to:792 of:235 you:106 a:81 it:59 me:57 any:33 the:29 him:28 no:26 your:22 anything:21 with:18 nothing:15 is:14 her:14 them:14 for:12 that:11 my:10 some:10 something:9 and:7 none:7
+want 2033 to:794 you:793 it:792 of:235 a:81 me:57 any:33 the:29 him:28 no:26 your:22 anything:21 with:18 nothing:15 is:14 her:14 them:14 for:12 that:11 my:10 some:10 something:9 and:7 none:7
 began 2028 to:1275 again:41 the:38 a:35 with:25 by:21 his:16 in:14 at:12 meg:12 my:10 it:10 her:9 playing:7 on:6 an:6 and:6 another:6 talking:5 their:5 running:5 slowly:4 singing:4 inquiring:3
 herself 2018 to:120 in:107 with:70 and:62 on:60 into:35 up:28 as:27 that:27 at:26 for:26 a:24 by:23 of:20 was:17 the:17 from:16 down:16 had:15 so:11 away:10 back:9 out:9 very:8
 till 2013 the:291 I:200 he:192 they:106 she:94 it:90 you:77 we:66 at:55 then:40 his:29 after:26 now:24 morning:23 her:21 this:21 a:21 that:19 one:16 their:15 my:15 night:14 all:14 to:12
 looking 2002 at:423 up:102 for:90 out:74 down:69 on:55 over:40 as:40 round:35 about:35 very:34 back:32 in:31 man:29 into:27 like:26 after:23 so:23 through:18 and:16 from:16 with:15 young:14 around:14
-love 1999 you:399 it:398 this:397 and:124 with:109 of:107 him:87 to:87 her:73 me:72 for:54 is:31 in:31 the:28 that:25 as:15 a:15 my:14 or:14 his:9 your:9 them:9 was:8 would:8 one:7
+love 1999 you:400 it:399 this:398 and:124 with:109 of:107 him:87 to:87 her:73 me:72 for:54 is:31 in:31 the:28 that:25 as:15 a:15 my:14 or:14 his:9 your:9 them:9 was:8 would:8 one:7
 name 1995 of:457 was:113 is:104 and:47 to:40 for:37 in:31 he:16 I:16 at:14 you:13 that:13 the:12 on:11 as:11 had:11 a:8 with:7 from:7 like:7 or:7 again:6 would:6 it:6
 far 1939 as:346 from:201 away:137 more:76 off:71 too:57 and:45 to:38 the:34 out:27 enough:24 better:24 in:22 behind:21 down:21 into:19 beyond:18 greater:17 above:16 below:16 less:15 gone:14 back:13 that:12
 says 1938 he:179 I:132 the:128 Joe:85 that:73 to:59 she:55 you:41 it:31 bloom:25 John:15 martin:12 so:11 hes:10 a:10 we:8 if:8 its:7 bob:7 I'm:7 in:6 this:6 Terry:5 is:5
@@ -231,7 +231,7 @@ gave 1869 me:280 him:242 a:187 her:180 it:111 the:107 them:67 way:52 his:42 up:3
 nor 1853 the:104 did:74 was:61 is:53 any:43 a:38 to:38 could:32 I:32 can:31 in:28 ever:25 even:24 do:24 of:23 yet:22 are:21 would:18 were:17 have:16 does:16 had:16 by:16 his:15
 called 1844 the:149 to:109 out:101 a:88 him:70 me:65 it:61 her:52 for:37 in:34 on:31 his:27 them:27 at:26 by:25 an:19 up:15 from:13 after:10 forth:9 away:9 so:7 my:7 you:6
 words 1842 of:145 were:62 to:60 and:58 in:43 he:40 that:38 with:36 are:33 had:27 I:26 as:22 which:20 the:14 for:12 spoken:10 she:10 from:9 on:9 or:8 when:8 out:8 can:8 could:7
-I'm 1837 going:367 not:366 so:365 on:364 at:363 just:362 sure:361 in:360 afraid:91 a:88 glad:87 sorry:54 the:36 very:29 all:21 tired:18 getting:17 to:16 too:15 only:15 quite:14 always:13 certain:13 ready:12 really:12
+I'm 1837 going:368 not:367 so:366 on:365 at:364 just:363 sure:362 in:361 afraid:91 a:88 glad:87 sorry:54 the:36 very:29 all:21 tired:18 getting:17 to:16 too:15 only:15 quite:14 always:13 certain:13 ready:12 really:12
 word 1835 of:209 to:104 for:55 that:48 or:39 was:31 about:28 I:26 with:25 from:24 in:24 is:24 he:23 and:20 more:17 you:13 will:11 as:10 it:9 spoken:9 on:9 she:7 the:7 we:6
 chapter 1832 I:48 chapter:23 of:20 twenty:20 thirty:20 forty:16 to:4 Li:3 on:3 in:3 about:2 with:2 the:2 following:2 one:2 two:2 three:2 four:2 five:2 six:2 seven:2 eight:2
 rather 1759 than:163 a:96 to:56 have:36 like:31 the:30 too:30 be:30 not:26 more:24 an:21 die:16 hard:11 of:11 liked:10 in:10 you:10 I:10 think:10 out:9 by:8 late:7 sorry:7 thought:7
@@ -325,7 +325,7 @@ matter 1231 of:187 with:76 how:41 to:39 in:27 was:24 over:21 what:21 is:17 for:1
 window 1229 and:81 of:54 in:28 to:25 was:22 at:20 with:17 open:14 where:11 on:10 is:8 curtains:6 as:6 a:6 or:6 for:6 while:5 which:5 had:5 behind:4 the:4 I:4 there:4 watching:3
 four 1224 or:70 years:68 days:44 hours:42 times:41 o'clock:40 of:30 hundred:24 months:24 feet:22 thousand:19 men:19 and:17 miles:14 weeks:12 little:12 inches:11 in:9 walls:9 boats:9 travelers:8 soldiers:7 horses:6 brothers:6
 lady 1221 Catherine:106 who:46 of:41 in:36 was:25 to:22 had:22 and:22 is:19 with:17 as:11 at:8 came:7 from:6 I:5 on:5 herself:5 whom:5 Henry:4 could:4 like:4 also:4 by:4 would:4
-call 1213 me:242 you:241 it:162 him:68 the:64 them:45 to:42 for:35 on:34 her:34 a:32 that:24 at:16 in:15 this:14 up:13 myself:10 of:9 out:9 yourself:8 from:7 my:7 your:6 again:6
+call 1213 me:243 you:242 it:162 him:68 the:64 them:45 to:42 for:35 on:34 her:34 a:32 that:24 at:16 in:15 this:14 up:13 myself:10 of:9 out:9 yourself:8 from:7 my:7 your:6 again:6
 least 1209 a:37 I:29 of:26 to:25 as:18 the:17 in:17 it:15 you:13 he:12 that:11 one:11 not:10 an:10 she:9 three:9 idea:9 two:9 ten:8 thing:7 expected:7 they:6 half:6 have:6
 whether 1203 he:164 it:141 I:105 the:104 they:70 you:62 she:55 to:39 we:31 or:21 in:17 any:17 his:15 there:15 a:14 of:13 that:13 her:11 these:10 this:9 all:9 from:8 your:7 miss:6
 table 1191 and:79 with:38 was:33 in:33 to:21 of:17 for:14 near:13 at:12 where:12 he:9 before:9 by:8 as:8 is:7 the:7 on:7 between:6 that:5 spread:5 beside:5 had:4 again:4 stood:3
@@ -362,7 +362,7 @@ yourself 1084 to:66 in:35 and:32 with:21 a:19 as:18 that:13 for:12 on:11 the:10 
 within 1081 the:219 a:136 me:55 him:37 her:36 his:33 my:29 its:26 it:18 half:17 three:16 that:16 reach:15 two:13 their:11 ten:11 sight:11 five:10 an:10 six:9 and:9 them:8 us:7 himself:7
 lost 1074 in:89 the:56 his:54 her:41 all:30 to:30 my:30 sight:29 a:27 their:25 no:24 it:22 its:21 your:14 and:14 by:12 one:10 on:9 boys:9 or:8 for:8 them:7 now:7 that:7
 children 1070 of:90 were:39 to:32 are:29 and:28 in:14 had:14 that:12 who:12 have:11 a:8 at:7 should:7 was:7 could:6 will:6 like:6 can:6 with:5 out:5 after:4 did:4 he:4 born:4
-happy 1068 birthday:213 new:212 to:90 and:45 in:43 as:39 with:16 for:12 that:12 man:10 if:9 together:9 at:9 day:8 days:8 here:7 woman:7 thought:7 one:7 when:6 you:6 by:6 she:6 I:6 moment:6
+happy 1068 birthday:214 new:213 to:90 and:45 in:43 as:39 with:16 for:12 that:12 man:10 if:9 together:9 at:9 day:8 days:8 here:7 woman:7 thought:7 one:7 when:6 you:6 by:6 she:6 I:6 moment:6
 strange 1056 and:64 to:51 things:28 that:27 thing:23 man:15 it:12 as:11 land:11 eyes:10 sight:9 feeling:8 child:8 place:7 expression:6 creatures:6 gentleman:6 he:5 way:5 coincidence:5 story:5 house:5 a:5 feelings:5
 reason 1055 to:143 for:106 of:86 why:57 that:31 is:22 I:18 and:14 he:13 in:12 was:11 or:10 with:8 the:6 they:6 which:6 so:5 than:5 it:5 you:4 being:4 have:4 away:3 could:3
 master 1054 of:81 and:35 was:26 had:19 is:13 Thomas:12 in:11 to:11 Dale:11 would:10 has:8 the:7 will:7 that:7 at:6 or:6 words:6 Tommy:5 he:5 peter:5 came:5 should:4 William:4 mariner:4
@@ -377,8 +377,8 @@ suppose 1041 that:85 you:83 I:71 it:65 he:49 the:33 she:29 we:29 there:20 so:19 
 eye 1034 of:66 was:47 on:44 and:43 to:27 fell:15 in:15 that:13 with:13 at:11 had:11 for:10 which:10 over:9 is:8 as:8 caught:7 open:6 could:6 wandered:5 towards:4 out:4 I:4 can:4
 money 1031 to:47 in:46 and:43 for:30 is:17 was:17 that:15 from:12 on:11 by:10 as:9 which:9 with:9 he:8 back:8 enough:8 at:7 matters:7 or:7 of:7 into:6 out:6 she:6 I:6
 held 1030 the:88 out:87 it:82 her:66 up:60 his:56 a:56 in:50 me:35 him:35 my:26 by:24 on:23 them:18 to:18 their:12 down:11 back:11 fast:9 that:7 for:7 at:7 its:5 with:5
-turn 1029 on:205 off:204 to:109 out:45 the:42 up:41 of:29 his:28 in:28 round:22 back:21 her:20 and:20 my:19 over:18 it:18 your:15 a:15 for:12 about:11 from:10 away:10 you:10 their:9 them:9
-talk 1025 to:205 soon:204 of:138 about:121 with:51 so:25 in:22 like:21 over:15 as:14 and:13 it:11 on:10 the:7 a:7 French:7 together:7 that:6 this:6 all:6 nonsense:5 would:5 I:5 for:5 when:4
+turn 1029 on:206 off:205 to:109 out:45 the:42 up:41 of:29 his:28 in:28 round:22 back:21 her:20 and:20 my:19 over:18 it:18 your:15 a:15 for:12 about:11 from:10 away:10 you:10 their:9 them:9
+talk 1025 to:206 soon:205 of:138 about:121 with:51 so:25 in:22 like:21 over:15 as:14 and:13 it:11 on:10 the:7 a:7 French:7 together:7 that:6 this:6 all:6 nonsense:5 would:5 I:5 for:5 when:4
 second 1025 time:79 day:26 watch:19 and:18 or:17 of:16 floor:16 to:12 place:12 death:11 son:11 course:10 was:10 thoughts:10 act:9 is:8 I:8 night:8 mate:8 coming:7 part:7 my:7 week:6 visit:6
 arms 1025 and:102 round:60 of:50 around:20 to:19 on:18 were:17 folded:16 in:15 about:11 with:10 as:10 stretched:8 over:7 hotel:7 for:6 fell:5 the:5 that:5 at:5 full:5 towards:5 he:5 spread:5
 else 1024 to:75 in:35 but:32 could:24 was:22 I:21 that:17 is:16 he:15 they:15 had:14 the:14 would:13 it:13 than:11 you:11 can:10 for:9 who:7 there:7 has:6 must:6 were:6 will:6
@@ -514,7 +514,7 @@ able 736 to:644 and:6 so:3 in:3 alone:2 again:2
 fact 732 that:112 is:40 of:34 was:14 to:11 I:8 the:7 in:7 it:5 done:5 all:4 be:4 tone:3 he:3 she:3 a:3 and:3 as:3 way:3 against:3 we:2 though:2 on:2 like:2
 become 731 a:91 of:89 the:41 more:23 so:22 acquainted:14 quite:12 an:12 very:10 as:10 my:10 aware:8 one:8 her:8 his:8 too:6 your:6 in:6 suddenly:5 still:5 much:5 to:4 invisible:4 bankrupt:3
 stay 729 here:68 with:66 in:59 at:46 there:30 and:29 a:23 to:17 where:16 on:10 longer:9 away:9 home:9 till:9 long:8 for:8 all:8 out:8 the:7 up:5 any:4 behind:4 if:4 so:4
-ill 729 be:145 see:144 let:143 call:142 text:141 of:30 and:18 at:15 to:11 in:8 have:7 luck:7 done:7 feeling:6 you:5 opinion:5 I:5 that:5 get:5 health:4 success:4 or:4 tell:3 go:3 as:3 treatment:3 for:3
+ill 729 be:146 see:145 let:144 call:143 text:142 of:30 and:18 at:15 to:11 in:8 have:7 luck:7 done:7 feeling:6 you:5 opinion:5 I:5 that:5 get:5 health:4 success:4 or:4 tell:3 go:3 as:3 treatment:3 for:3
 cut 728 off:121 the:44 it:31 out:26 down:24 and:23 a:21 short:19 him:19 up:18 his:16 her:15 in:15 my:13 to:11 through:11 your:11 of:10 across:10 into:10 on:9 himself:9 them:8 by:8
 daughter 726 of:79 to:29 had:20 and:16 who:13 was:13 in:9 would:9 is:7 for:7 by:7 from:5 with:5 will:4 went:4 could:3 what:3 sat:3 came:3 a:3 should:3 married:3 said:3 again:3
 church 725 of:56 and:20 to:15 in:12 that:9 at:8 is:7 on:7 bells:6 for:5 with:5 door:5 are:5 tower:4 last:4 had:4 was:4 now:4 clock:3 militant:3 he:3 the:3 spire:3 choir:3
@@ -528,7 +528,7 @@ husband 715 and:45 was:32 of:21 to:16 is:15 had:12 in:10 would:9 has:8 at:6 with
 wind 709 and:43 was:30 that:24 had:23 of:20 blew:14 from:10 to:9 came:9 blowing:8 in:8 is:7 which:6 shook:5 or:5 might:4 blows:4 swept:4 coming:3 made:3 a:3 by:3 on:3 as:3
 thinking 708 of:168 that:48 about:48 it:40 how:24 over:19 the:18 to:16 and:13 he:11 what:11 so:10 she:10 I:9 him:7 only:6 with:5 they:5 aloud:4 them:4 for:4 all:4 this:3 or:3
 wonder 707 if:68 that:55 at:53 what:52 how:34 and:30 of:22 is:16 he:14 you:14 where:13 in:10 why:10 who:9 whether:8 which:7 they:7 was:6 will:5 I:5 when:5 to:5 the:5 she:5
-please 707 don't:34 you:27 to:22 her:21 me:18 God:15 him:14 and:9 take:9 come:7 let:7 your:7 a:6 tell:6 do:6 myself:6 forgive:6 the:6 say:4 or:4 them:4 in:3 keep:3 be:3
+please 707 help:141 don't:34 you:27 to:22 her:21 me:18 God:15 him:14 and:9 take:9 come:7 let:7 your:7 a:6 tell:6 do:6 myself:6 forgive:6 the:6 say:4 or:4 them:4 in:3 keep:3 be:3
 secret 703 of:71 garden:34 from:17 to:15 which:11 and:11 that:10 about:7 in:5 as:5 is:5 was:5 spring:5 places:4 for:4 so:4 thoughts:4 I:4 way:4 service:3 has:3 part:3 mysteries:3 altar:3
 getting 702 up:45 on:45 a:44 out:35 the:30 into:25 to:22 ready:18 it:14 too:13 his:12 in:11 away:10 so:9 him:9 her:8 late:8 off:7 better:7 home:6 at:6 over:6 worse:6 down:6
 truth 702 of:71 is:37 was:24 in:21 and:11 from:7 it:7 to:7 about:6 I:5 that:5 as:4 when:4 were:4 the:3 would:3 with:3 must:3 for:3 he:3 they:3 or:3 more:2 like:2
@@ -536,7 +536,7 @@ bear 699 to:96 it:80 the:77 a:27 that:17 me:13 no:12 in:12 and:11 with:10 this:9
 twenty 699 years:92 minutes:31 thousand:21 feet:20 times:18 to:16 or:15 miles:13 yards:11 hours:10 pounds:8 of:7 francs:7 millions:6 paces:6 men:5 pound:5 at:4 fathoms:4 yoke:4 Louis:4 guineas:3 people:3 dollars:3
 free 696 from:72 to:49 and:37 will:21 as:18 people:15 of:12 in:10 man:7 himself:6 hand:6 with:6 colored:6 gift:6 his:4 state:4 myself:4 air:4 nigger:4 my:3 again:3 it:3 at:3 them:3
 silence 695 of:45 and:34 for:13 was:13 which:11 that:10 by:8 reigned:7 on:6 all:6 to:6 with:5 in:5 a:5 I:5 followed:5 fell:5 as:4 they:4 after:4 had:4 ensued:3 over:3 while:3
-need 692 not:158 of:92 to:82 be:27 it:21 a:16 for:16 the:13 no:10 them:9 you:8 fear:6 only:6 is:6 never:5 some:5 I:4 help:4 much:4 have:4 something:4 your:4 hardly:4 were:3
+need 692 to:159 not:158 a:158 you:157 of:92 be:27 it:21 for:16 the:13 no:10 them:9 fear:6 only:6 is:6 never:5 some:5 I:4 help:4 much:4 have:4 something:4 your:4 hardly:4 were:3
 foot 691 of:133 and:41 in:38 on:23 or:17 to:16 was:10 with:9 a:7 from:7 the:5 through:5 for:5 out:5 all:5 above:5 slipped:5 had:4 into:4 by:4 long:4 thick:4 it:3 at:3
 besides 691 the:58 that:20 all:9 a:8 he:8 this:8 I:7 myself:5 his:5 being:5 her:5 they:4 him:3 it:3 which:3 my:3 these:3 you:3 those:3 me:3 there:2 other:2 them:2 with:2
 trouble 689 of:51 to:42 and:31 in:25 with:23 you:20 about:13 was:12 for:10 is:10 yourself:10 him:8 he:5 that:5 on:5 enough:5 your:5 me:5 than:5 by:5 us:4 if:4 I:4 now:4
@@ -636,7 +636,7 @@ makes 575 me:117 a:52 the:47 you:39 it:29 them:29 him:27 one:16 us:16 his:12 no:
 form 574 of:128 and:29 a:29 the:16 in:10 to:10 was:10 an:8 that:6 he:5 one:5 no:5 is:4 my:4 or:4 any:4 under:4 endearing:3 on:3 had:3 such:3 for:2 her:2 as:2
 meet 571 him:76 the:41 with:40 again:34 them:27 her:23 you:21 me:19 at:15 in:14 my:14 us:14 a:12 it:12 his:10 and:8 to:6 miss:5 all:5 your:5 this:4 that:4 one:4 any:4
 died 571 away:86 of:33 in:33 on:16 out:15 before:12 for:9 and:9 at:9 when:8 a:8 within:5 as:5 I:5 by:5 off:5 too:4 without:4 so:4 last:4 some:3 only:3 quite:3 down:3
-thank 570 you:385 God:67 heaven:20 him:19 me:15 goodness:8 her:7 his:3 your:2 and:2 my:2 them:2
+thank 570 you:386 God:67 heaven:20 him:19 me:15 goodness:8 her:7 his:3 your:2 and:2 my:2 them:2
 dog 569 and:24 in:15 to:9 at:8 had:8 was:8 of:7 is:7 cart:7 that:6 or:5 barked:3 the:3 I:3 as:3 would:3 came:3 ran:3 with:3 for:3 could:3 howling:3 my:3 through:2
 threw 569 himself:61 it:53 her:42 the:36 herself:33 a:32 his:31 myself:24 up:20 off:19 him:16 my:15 themselves:14 down:12 open:12 out:11 them:10 me:10 back:10 away:7 into:7 an:5 its:5 ourselves:5
 shut 569 up:113 the:84 his:24 in:24 out:23 it:23 her:16 and:16 himself:14 him:12 my:11 of:10 your:10 me:9 off:8 herself:7 myself:6 with:6 eyes:6 us:6 to:5 down:5 them:4 again:4
@@ -1317,7 +1317,7 @@ yard 270 of:12 and:9 or:7 was:6 long:5 gate:5 at:5 to:4 by:3 behind:3 on:2 fence
 regard 270 to:62 for:52 it:9 and:8 me:8 the:8 him:7 with:6 as:5 a:4 his:4 her:4 of:4 them:3 had:3 this:3 which:2 at:2 being:2 himself:2 any:2 only:2 myself:2 their:2
 alas 270 for:6
 ease 269 and:24 of:14 in:13 with:9 to:5 as:4 his:4 my:4 her:3 when:2 on:2 off:2 than:2 by:2 through:2 he:2 I:2
-thanks 269 for:74 to:73 so:73 and:9 be:7 of:6 are:3 from:2 awfully:2 I:2 him:2 which:2 were:2 was:2
+thanks 269 for:75 so:74 to:73 and:9 be:7 of:6 are:3 from:2 awfully:2 I:2 him:2 which:2 were:2 was:2
 hoped 269 to:58 that:27 he:17 I:17 she:16 for:16 it:14 the:10 you:7 they:5 and:5 there:4 would:3 we:3 might:2 so:2 her:2 you'd:2 his:2 he'd:2
 somewhere 269 in:20 about:12 near:10 else:10 or:6 and:5 on:5 under:5 to:4 I:4 for:4 before:3 between:3 that:3 out:3 far:3 here:2 this:2 safe:2 with:2 a:2 downstairs:2 off:2 at:2
 La 269 force:20 La:6 guillotine:6 cloche:3 belle:3 flora:2 double:2
@@ -2537,7 +2537,7 @@ brief 127 space:8 and:5 silence:5 pause:4 period:4 as:3 time:3 account:2 existen
 wash 127 the:10 and:9 his:9 my:9 off:6 away:5 it:5 them:5 of:4 your:4 her:3 himself:3 yourself:2 out:2 their:2
 unusual 127 in:4 amount:3 to:2 sound:2 a:2 number:2 circumstance:2 care:2 spectacle:2
 perceive 127 that:36 the:11 it:4 what:4 a:3 how:3 I:3 no:3 why:2 them:2 him:2 your:2 you:2 its:2
-lets 127 go:25 do:24 have:22 see:10 get:8 give:6 try:6 hear:5 be:5 all:4 look:3 take:2 run:2 make:2 each:2 forget:2
+lets 127 go:26 do:25 have:22 see:10 get:8 give:6 try:6 hear:5 be:5 all:4 look:3 take:2 run:2 make:2 each:2 forget:2
 multitude 127 of:61 that:3 which:2 in:2
 freely 127 and:11 as:7 in:5 to:4 before:3 when:3 from:2 forgive:2 than:2
 Marquis 127 of:7 in:3 took:3 had:3 and:3 looked:2 to:2 who:2
@@ -3144,6 +3144,7 @@ scared 100 and:6 by:6 of:4 out:4 the:3 I:3 him:2 us:2 to:2 voice:2 away:2 from:2
 journal 100 chapter:13 of:5 and:3 on:3
 rabbit 100 in:4 was:3 as:2 sends:2 with:2 say:2 came:2 blew:2 read:2 or:2
 Nantucket 100 sailor:5 and:4 is:2 ships:2 market:2 ship:2 beach:2
+gonna 100 be:20
 days 99 work:21 journey:6 walk:3 wages:3 rest:3 travel:3 march:2 fighting:2 dinner:2 duties:2 lesson:2
 altered 99 by:5 his:4 the:4 its:3 since:3 him:2 man:2 voice:2 a:2 in:2 for:2 tone:2
 using 99 the:24 his:11 it:6 him:4 my:4 a:4 her:3 any:3 such:2 that:2 up:2 every:2 both:2 them:2 to:2
@@ -3232,7 +3233,7 @@ tailor 97 was:7 and:4 who:4 at:3 went:3 had:3 to:3 took:2
 rosy 97 orifice:9 cheeks:5 lips:3 with:3 as:3 and:3 little:3 light:3 red:2 face:2 fingers:2 sky:2 glow:2 one:2
 gracious 96 and:5 in:3 sake:3 me:3 heavens:3 if:3 heaven:2 prince:2 heavenly:2 as:2 smiles:2 smile:2 manner:2
 penny 96 for:7 a:6 to:4 in:3 manual:2 of:2 more:2 and:2 dinner:2 roll:2 the:2 out:2 piece:2 from:2
-fix 96 it:15 the:11 on:7 his:5 a:5 that:4 you:3 up:3 my:2 their:2 your:2 them:2
+fix 96 the:19 it:18 this:17 on:7 his:5 a:5 that:4 you:3 up:3 my:2 their:2 your:2 them:2
 depth 96 of:36 and:8 to:3 for:2 in:2 where:2 was:2
 velvet 96 cushion:5 carpet:3 coach:3 ribbon:2 dressing:2 coats:2 vest:2 tunic:2 robe:2 curtains:2 band:2
 weep 96 for:18 over:8 and:4 no:4 to:3 so:2 bitterly:2
@@ -8357,7 +8358,7 @@ condemnation 25 of:4
 abyss 25 of:6 between:3
 dales 25 hands:2 room:2 bottom:2 attention:2
 excommunicate 25 for:2 their:2
-is 24 a:4
+is 24 it:5 a:4 the:3 not:2
 deception 24 to:2
 pictured 24 to:7 in:3 the:2 as:2 himself:2 it:2
 discontent 24 of:4 to:2

@@ -312,6 +312,34 @@ class KeyboardTest {
     }
 
     @Test
+    fun fixesFollowTheSentence() {
+        val r = wordRig()
+        val t = r.board.typist
+        fun say(s: String) = s.forEach { t.type(it.toString()) }
+        // A number-row slip, a missed space and a first-key slip, all as typed.
+        say("I want t9 go ")
+        assertEquals("I want to go ", r.box.text.toString())
+        say("usingntje jt ")
+        assertEquals("I want to go using the it ", r.box.text.toString())
+        // A word fixed one way, then the next word says it was the other.
+        r.box.setText("")
+        val s = wordRig()
+        val u = s.board.typist
+        "hiw ".forEach { u.type(it.toString()) }
+        assertEquals("His ", s.box.text.toString())
+        "are ".forEach { u.type(it.toString()) }
+        assertEquals("How are ", s.box.text.toString())
+        // Backspace straight after puts back both words as they were.
+        u.delete()
+        assertEquals("His are", s.box.text.toString())
+        // A typo typed once isn't a word yet.
+        s.box.setText("")
+        val v = wordRig()
+        "qzkxw ".forEach { v.board.typist.type(it.toString()) }
+        assertFalse(v.board.typist.words!!.known("qzkxw"))
+    }
+
+    @Test
     fun backspacingIntoAWordPicksItBackUp() {
         Clips.clear()
         val r = wordRig()

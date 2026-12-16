@@ -19,7 +19,12 @@ LEVELS = [10, 20, 35, 40, 50]
 TIER = {10: 9.0, 20: 7.0, 35: 5.0, 40: 4.0, 50: 3.0, 10.5: 7.5, 20.5: 5.5, 35.5: 3.5, 40.5: 2.5, 50.5: 1.5}
 MODERN = """ok okay yeah yep nope hey hi hello thanks thx lol haha omg btw email emails text texted texting
 phone online website internet app apps wifi google video videos photo photos selfie gonna wanna gotta
-kinda sorta tonight tomorrow weekend awesome cool hockey game games playoffs oilers app's""".split()
+kinda sorta tonight tomorrow weekend awesome cool hockey game games playoffs oilers app's
+widget widgets repo gif gifs autocorrect iPhone Bluetooth vs km kg lbs dialer offline resize fallback lookup lookups""".split()
+# Everyday "'s" contractions SCOWL files with possessives. Scored so "its" still beats "it's"
+# (both stay words), while "lets" and "hes" become "let's" and "he's".
+SHORT = {"it's": 16.0, "that's": 15.5, "what's": 15.0, "there's": 14.5, "let's": 14.5, "he's": 14.0,
+         "she's": 13.5, "here's": 13.0, "who's": 12.5, "where's": 12.5, "how's": 12.0, "when's": 11.0, "why's": 10.0}
 
 def read(path, enc="iso-8859-1"):
     with open(path, encoding=enc) as f:
@@ -61,6 +66,8 @@ def main(scowl, gut):
     for w in MODERN:
         out[w] = max(out.get(w, 0), 14.0)
     out["I"] = max(out.get("I", 0), 21.0)
+    for w, v in SHORT.items():
+        out[w] = max(out.get(w, 0), v)
 
     dest = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "assets", "keyboard", "en_words.txt")
     os.makedirs(os.path.dirname(dest), exist_ok=True)

@@ -16,6 +16,13 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     }
 
     companion object {
+        /** How many times you type a new word before it counts as one, unless you undo a fix. */
+        const val KEEP = 3
+        /** Word starts that are words on paper but never on their own: "resize" isn't "re size". */
+        private val PREFIXES = setOf("re", "un", "de", "pre", "co", "ex", "non", "sub", "mis", "dis", "en", "em", "bi", "tri", "anti", "over", "under", "out", "up")
+        /** The letter under each number-row key. */
+        private val UNDER_DIGIT = mapOf('1' to 'q', '2' to 'w', '3' to 'e', '4' to 'r', '5' to 't', '6' to 'y', '7' to 'u', '8' to 'i', '9' to 'o', '0' to 'p')
+
         fun keyOf(s: String) = s.lowercase().replace("'", "").replace("’", "")
 
         @Volatile
@@ -166,6 +173,20 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
 
     fun forget(word: String) = synchronized(learned) { learned.remove(word) }
 
+    /** You put back what you typed after a correction: that's a word you mean, keep it now. */
+    fun keep(word: String): Boolean {
+        val k = word.trim()
+        if (k.length < 2 || k.any { !it.isLetter() && it != '\'' } || known(k)) return false
+        synchronized(learned) { learned[k] = maxOf(KEEP, (learned[k] ?: 0) + 1) }
+        return true
+    }
+
+    /** Take back one count of [word], when it turned out to be a slip after all. */
+    fun unlearn(word: String) = synchronized(learned) {
+        val c = learned[word] ?: return@synchronized
+        if (c <= 1) learned.remove(word) else learned[word] = c - 1
+    }
+
     fun learnedPairs(): Map<String, Int> = synchronized(pairs) { HashMap(pairs) }
 
     fun setPairs(p: Map<String, Int>) = synchronized(pairs) {
@@ -218,10 +239,15 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
 
     /** Is this a real word, from the list or one you've taught it? */
     fun known(typed: String): Boolean {
-        val forms = exact[typed.lowercase().replace('\u2019', '\'')]
+        val plain = typed.replace('\u2019', '\'')
+        // "phone's", "users'": a known word with its possessive is known too.
+        if (plain.length > 2 && (plain.endsWith("'s") || plain.endsWith("'S"))) return known(plain.dropLast(2))
+        if (plain.length > 2 && plain.endsWith("s'")) return known(plain.dropLast(1))
+        val forms = exact[plain.lowercase()]
         // "monday" isn't known as typed: only "Monday" is. "Hello" is, as the start of a sentence.
         if (forms != null && (typed.any { it.isUpperCase() } || forms.any { it == it.lowercase() })) return true
-        return synchronized(learned) { learned.keys.any { it.equals(typed, ignoreCase = true) } }
+        // A word you've typed once could be a slip; it's yours once you've used it a few times.
+        return synchronized(learned) { learned.any { it.value >= KEEP && it.key.equals(typed, ignoreCase = true) } }
     }
 
     fun word(key: String): Word? = byKey[key]
@@ -255,7 +281,9 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
             t.length <= 4 -> 1.3f
             else -> 2.0f
         }
-        val firsts = setOf(t.first()) + "qwertyuiopasdfghjklzxcvbnm".filter { near(it, t.first()) }
+        // A slip on the first key is as common as any other: look under its neighbours too.
+        // And under the second letter, for the first two swapped ("ahve").
+        val firsts = ("qwertyuiopasdfghjklzxcvbnm".filter { near(it, t.first()) } + t.first() + t.getOrElse(1) { t.first() }).toSet()
         val out = ArrayList<Fix>()
         for (f in firsts) {
             val bucket = byFirst[f] ?: continue
@@ -268,6 +296,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         }
         synchronized(learned) {
             for ((word, count) in learned) {
+                if (count < KEEP) continue
                 val d = distance(t, keyOf(word), limit)
                 if (d <= limit) out += Fix(word, d, 9f + count)
             }
@@ -280,19 +309,113 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     /** What to change [typed] to when you finish it, or null to leave it alone. */
     fun autocorrect(typed: String, prev: String? = null): String? {
         if (typed == "i") return "I"
-        if (typed.any { it.isDigit() } || typed.length < 2) return null
+        if (typed.length < 2) return null
+        if (typed.any { it.isDigit() }) {
+            // A number-row key hit instead of the letter under it: "t9" -> "to", "els3" -> "else".
+            // Only when that makes a real word, so "mp3" and "dan86" stay as typed.
+            if (typed.first().isDigit() || typed.none { it.isLetter() }) return null
+            val mapped = typed.map { c -> UNDER_DIGIT[c] ?: c }.joinToString("")
+            return if (known(mapped) || byKey[keyOf(mapped)]?.text?.contains('\'') == true) autocorrect(mapped, prev) ?: mapped else null
+        }
+        // Shouting and short names for things ("USDA", "JSON", "readDays") are left as typed.
+        if (typed.length >= 2 && typed.all { !it.isLetter() || it.isUpperCase() }) return null
+        if (typed.drop(1).any { it.isUpperCase() } && typed.any { it.isLowerCase() }) return null
         val k = keyOf(typed)
         exact[typed.lowercase()]?.let { forms ->
             if (typed == typed.lowercase() && forms.none { it == it.lowercase() }) return forms.first()
         }
-        if (known(typed)) return null
-        // Missing apostrophe: "dont" -> "don't", "im" -> "I'm".
-        byKey[k]?.let { w -> if (w.text.contains('\'')) return matchCase(typed, w.text) }
-        val best = corrections(typed, 2, prev).firstOrNull() ?: return null
-        // Only when we're fairly sure: close, and a word people actually use.
-        if (best.cost > (if (k.length <= 3) 0.9f else if (k.length <= 5) 1.3f else 2.0f)) return null
-        if (best.score < 4f && best.cost > 0.7f) return null
-        return matchCase(typed, best.text)
+        // Missing apostrophe: "dont" -> "don't", "im" -> "I'm", "lets" -> "let's". Only when the
+        // apostrophe form is the commoner one, so "its", "were" and "well" stay.
+        if ('\'' !in typed && '\u2019' !in typed) byKey[k]?.let { w ->
+            val own = exact[typed.lowercase()]?.mapNotNull { f -> words.firstOrNull { it.text == f }?.score }?.maxOrNull() ?: 0f
+            if (w.text.contains('\'') && w.score > own + 1f) return matchCase(typed, w.text)
+        }
+        if (known(typed)) return realWordSlip(typed, prev)
+        // A capital in the middle of a sentence is a name: "Kotlin", "Hevy". Leave it.
+        if (typed[0].isUpperCase() && prev != null && prev != ".") return null
+        val best = corrections(typed, 2, prev).firstOrNull()
+        // Further off needs a commoner word: a long slip to a rare word is likelier a word we don't have.
+        val sure = best != null && best.cost <= (if (k.length <= 3) 0.9f else if (k.length <= 5) 1.3f else 2.0f) &&
+            !(best.score < 4f && best.cost > 0.7f) && !(best.cost > 1.3f && best.score < 10f) && !(best.cost > 1.0f && best.score < 8f)
+        // Two words run together: "goingto", "usingntje" (space hit as N).
+        val split = split(typed, prev)
+        if (split != null && (!sure || split.second + 0.5f < best!!.cost || (best.cost >= 1.3f && split.second <= 0.6f))) return split.first
+        return if (sure) matchCase(typed, best!!.text) else null
+    }
+
+    /**
+     * A real but rare word that's one key off a common one the sentence wants: "cam" after "I"
+     * is "can", "ti" after "want" is "to". Rare words you've used yourself are left alone.
+     */
+    private fun realWordSlip(typed: String, prev: String?): String? {
+        val w = byKey[keyOf(typed)] ?: return null
+        if (w.score >= 9f || prev == null) return null
+        if (synchronized(learned) { learned.keys.any { it.equals(typed, ignoreCase = true) } }) return null
+        val here = context(prev, typed)
+        val alt = corrections(typed, 4, prev).firstOrNull { f ->
+            keyOf(f.text) != w.key && f.cost <= 0.7f && f.score >= w.score + 6f &&
+                context(prev, f.text) >= 0.5f && context(prev, f.text) > here + 0.3f
+        } ?: return null
+        return matchCase(typed, alt.text)
+    }
+
+    /**
+     * Two words typed without a space, or with the space bar missed for a key just above it
+     * (C, V, B, N, M). Both halves have to be common words. Returns the pair and its cost.
+     */
+    fun split(typed: String, prev: String? = null): Pair<String, Float>? {
+        val t = typed
+        if (t.length < 4 || t.any { !it.isLetter() }) return null
+        var best: Pair<String, Float>? = null
+        fun common(s: String) = s.length == 1 && s.lowercase() in setOf("a", "i") ||
+            s.lowercase() !in PREFIXES && (byKey[keyOf(s)]?.score ?: 0f) >= 10f
+        fun consider(left: String, right: String, base: Float) {
+            if (left.isEmpty() || right.isEmpty() || !common(left)) return
+            val r = if (common(right)) right to 0f else {
+                if (right.length < 2) return
+                val f = corrections(right, 1, left).firstOrNull() ?: return
+                if (f.cost > 0.7f || f.score < 12f) return
+                f.text to f.cost
+            }
+            // The two words have to make a pair people use: "going to", yes; "off line", no.
+            val pair = context(left, r.first)
+            // Or a little word that goes before almost anything ("the", "in", "a") and a common one.
+            val glue = (byKey[keyOf(left)]?.score ?: 0f) >= 17f && r.first.length >= 3 && (byKey[keyOf(r.first)]?.score ?: 0f) >= 13f
+            if (pair < 0.2f && !glue) return
+            val cost = base + r.second - 0.3f * pair - 0.2f * context(prev, left)
+            if (best == null || cost < best!!.second) {
+                val l = if (left.lowercase() == "i") "I" else matchCase(left, left)
+                best = "$l ${r.first}" to cost
+            }
+        }
+        for (i in 1 until t.length) {
+            consider(t.substring(0, i), t.substring(i), 0.5f)
+            if (t[i].lowercaseChar() in "cvbnm" && i + 1 < t.length) consider(t.substring(0, i), t.substring(i + 1), 0.4f)
+        }
+        return best?.takeIf { it.second <= 1.2f }
+    }
+
+    /**
+     * A second look at the word before, now the next one is in: "I cam here" -> "I can here",
+     * "hiw are you" (fixed to "his") -> "how are you". Only when the next word makes it plain.
+     * [typed] is what you typed for that word, [shown] what went in, [before] the word ahead of it,
+     * [next] the one just typed. Returns what should have gone in, or null.
+     */
+    fun reconsider(before: String?, typed: String, shown: String, next: String): String? {
+        if (typed.length < 2 || typed.any { !it.isLetter() && it != '\'' } || shown.contains(' ') || next.isEmpty()) return null
+        if (synchronized(learned) { (learned[typed] ?: 0) >= KEEP }) return null
+        if (context(shown, next) >= 0.2f) return null
+        val fixed = !typed.equals(shown, ignoreCase = true)
+        val w = byKey[keyOf(typed)]
+        if (!fixed && w != null && w.score >= 9f) return null
+        val alt = corrections(typed, 5, before).firstOrNull { f ->
+            keyOf(f.text) != keyOf(shown) && keyOf(f.text) != keyOf(typed) && f.cost <= 0.7f && context(f.text, next) >= 0.6f &&
+                context(before, f.text) + 0.1f >= context(before, shown) &&
+                if (fixed) f.score >= 8f
+                // A real word needs both sides to agree; a non-word only the next one.
+                else f.score >= (w?.score ?: 0f) + 4f && (w == null || context(before, f.text) >= 0.4f)
+        } ?: return null
+        return matchCase(typed, alt.text)
     }
 
     /** Keep your capitals: "Teh" -> "The", "TEH" -> "THE", but "monday" -> "Monday". */

@@ -165,6 +165,7 @@ same 16.0
 once 16.0
 miss 16.0
 took 16.0
+it's 16.0
 thing 15.9
 oh 15.9
 right 15.9
@@ -245,6 +246,7 @@ count 15.5
 light 15.5
 few 15.5
 work 15.5
+that's 15.5
 stood 15.4
 part 15.4
 years 15.4
@@ -400,6 +402,7 @@ business 15.0
 understand 15.0
 friends 15.0
 family 15.0
+what's 15.0
 less 14.9
 point 14.9
 street 14.9
@@ -626,6 +629,8 @@ company 14.5
 length 14.5
 nice 14.5
 waiting 14.5
+there's 14.5
+let's 14.5
 opinion 14.4
 forth 14.4
 fortune 14.4
@@ -1020,6 +1025,25 @@ noticed 14.0
 assure 14.0
 month 14.0
 throw 14.0
+he's 14.0
+widget 14.0
+widgets 14.0
+repo 14.0
+gif 14.0
+gifs 14.0
+autocorrect 14.0
+iPhone 14.0
+Bluetooth 14.0
+vs 14.0
+km 14.0
+kg 14.0
+lbs 14.0
+dialer 14.0
+lookup 14.0
+offline 14.0
+resize 14.0
+fallback 14.0
+lookups 14.0
 altogether 13.9
 catch 13.9
 degree 13.9
@@ -1466,6 +1490,7 @@ request 13.5
 settle 13.5
 sufficiently 13.5
 works 13.5
+she's 13.5
 chosen 13.4
 funny 13.4
 governor 13.4
@@ -1947,6 +1972,7 @@ lunch 13.0
 sex 13.0
 weapon 13.0
 win 13.0
+here's 13.0
 badly 12.9
 cell 12.9
 introduction 12.9
@@ -2436,6 +2462,8 @@ responsible 12.5
 settling 12.5
 symbol 12.5
 tedious 12.5
+who's 12.5
+where's 12.5
 lovely 12.4
 terrible 12.4
 aim 12.4
@@ -2959,6 +2987,7 @@ gentle 12.0
 ghost 12.0
 loud 12.0
 extraordinary 12.0
+how's 12.0
 possessed 11.9
 prisoner 11.9
 satisfaction 11.9
@@ -4400,6 +4429,7 @@ theatre 11.0
 torture 11.0
 uncomfortable 11.0
 winds 11.0
+when's 11.0
 excite 10.9
 helpless 10.9
 opera 10.9
@@ -6163,6 +6193,7 @@ translating 10.0
 unacceptable 10.0
 unit 10.0
 versions 10.0
+why's 10.0
 bands 9.9
 blasted 9.9
 bored 9.9
@@ -61769,7 +61800,6 @@ longhorn 3.0
 longhorns 3.0
 longitudinally 3.0
 loofah 3.0
-lookup 3.0
 loopier 3.0
 loopiest 3.0
 loopy 3.0
