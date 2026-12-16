@@ -932,7 +932,17 @@ class SettingsActivity : Activity() {
                 choice("SCREEN OFF", prefs.lockAod != "pixel") { changed { prefs.lockAod = "off" } },
                 choice("PIXEL ALWAYS-ON", prefs.lockAod == "pixel") { changed { prefs.lockAod = "pixel" } },
             ))
-            body.addView(note("Screen off: the pixel lock screen hides until you wake the phone. If Android's own always-on display is turned on (Settings → Display → Lock screen → Always show time and info), you'll see that instead. Pixel always-on: a dim black-and-white clock with the date and how many notifications are waiting, nothing more. It drifts a little each minute so nothing burns in."))
+            body.addView(note("Screen off: the pixel lock screen hides until you wake the phone. If Android's own always-on display is turned on (Settings → Display → Lock screen → Always show time and info), you'll see that instead. Pixel always-on: a dim black-and-white clock with the date and how many notifications are waiting, nothing more. It drifts a little each minute so nothing burns in. It needs Android's always-on display turned on, since that's what keeps the screen powered; the pixel clock covers it."))
+            if (prefs.lockAod == "pixel" && LockFixes.systemAlwaysOn(this) == false) {
+                body.addView(note("Android's always-on display is off, so the screen goes fully dark and the pixel clock can't show. Turn on Settings → Display → Lock screen → Always show time and info."))
+                body.addView(choice("OPEN DISPLAY SETTINGS", false) {
+                    try {
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS))
+                    } catch (e: Exception) {
+                        Pixel.say(this, "Open Settings, then Display, then Lock screen.")
+                    }
+                }.full())
+            }
             body.addView(Pixel.label(this, "LOOK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
             for (look in LockLooks.ALL) {
                 body.addView(choice(look.name.uppercase(), prefs.lockStyle == look.key) { changed { prefs.lockStyle = look.key } }.full())

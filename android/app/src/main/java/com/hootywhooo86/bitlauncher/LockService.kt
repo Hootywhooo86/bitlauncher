@@ -428,6 +428,16 @@ class UnlockActivity : android.app.Activity() {
 object LockFixes {
     private fun sp(c: Context) = c.getSharedPreferences("lockFixes", Context.MODE_PRIVATE)
 
+    /**
+     * Is Android's own always-on display on? Null if the phone won't say. The pixel always-on
+     * clock can only show while it is: it's what keeps the screen powered while it's "off".
+     */
+    fun systemAlwaysOn(c: Context): Boolean? = try {
+        android.provider.Settings.Secure.getInt(c.contentResolver, "doze_always_on") != 0
+    } catch (e: Exception) {
+        null
+    }
+
     /** Is Google's (the system's) lock screen set to show notifications? */
     fun systemShowsLockNotifications(c: Context): Boolean = try {
         android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_show_notifications", 1) != 0
