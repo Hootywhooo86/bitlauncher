@@ -693,7 +693,7 @@ class KeyboardTest {
         for (h in Haptics.ALL) assertTrue(h.name, h.name.uppercase() in shown)
         assertTrue(shown.any { it.startsWith("MATCH MY HAPTICS") })
         assertTrue("1. TURN IT ON" in shown)
-        for (t in listOf("VOICE TYPING KEY", "NUMBER ROW", "EMOJI SUGGESTIONS", "SHORTCUTS", "NAMES FROM MY CONTACTS", "+ ESPAÑOL")) assertTrue(t, shown.any { it.startsWith(t) })
+        for (t in listOf("VOICE TYPING KEY", "NUMBER ROW", "EMOJI SUGGESTIONS", "SHORTCUTS", "NAMES FROM MY CONTACTS", "+ ESPAÑOL", "FLOAT", "LIGHTER BUZZ WHEN TYPING FAST", "PLAIN KEYBOARD IN SOME APPS")) assertTrue(t, shown.any { it.startsWith(t) })
     }
 
     @Test
@@ -967,5 +967,134 @@ class KeyboardTest {
         // A Spanish slip English can't place: fixed, in Spanish.
         "muchas grasias ".forEach { t.type(it.toString()) }
         assertTrue(r.box.text.toString(), r.box.text.toString().endsWith("muchas gracias "))
+    }
+
+    @Test
+    fun fastTypingBuzzesLighter() {
+        val coin = Haptics.style("coin")!!
+        val light = Haptics.light(coin)
+        assertEquals(1, light.timings.size)
+        assertTrue(light.timings[0] <= 10L)
+        assertTrue(light.strengths[0] < coin.strengths.max())
+        val r = rig()
+        tap(r.board, KeyKind.CHAR, "a")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        tap(r.board, KeyKind.CHAR, "b") // half a second later: a full buzz
+        assertFalse(r.board.lastBuzzLight)
+        tap(r.board, KeyKind.CHAR, "c") // straight after: a light one
+        assertTrue(r.board.lastBuzzLight)
+        val prefs = Prefs(ctx)
+        prefs.kbSoftFast = false
+        val off = rig()
+        tap(off.board, KeyKind.CHAR, "a"); tap(off.board, KeyKind.CHAR, "b")
+        assertFalse(off.board.lastBuzzLight)
+        prefs.kbSoftFast = true
+    }
+
+    @Test
+    fun passwordManagersAndTerminalsGetAPlainerKeyboard() {
+        assertEquals(KeyLayouts.App.PRIVATE, KeyLayouts.appKind("com.x8bit.bitwarden"))
+        assertEquals(KeyLayouts.App.CODE, KeyLayouts.appKind("com.termux"))
+        assertEquals(KeyLayouts.App.NORMAL, KeyLayouts.appKind("com.whatsapp"))
+        val words = wordRig().board.typist.words
+        fun inApp(pkg: String): Rig {
+            val r = rig()
+            r.info.packageName = pkg
+            r.board.start(r.info, offerGlobe = true)
+            r.board.typist.words = words
+            return r
+        }
+        val vault = inApp("com.x8bit.bitwarden")
+        assertTrue(vault.board.typist.incognito)
+        assertFalse(vault.board.typist.wordHelp)
+        "teh ".forEach { vault.board.typist.type(it.toString()) }
+        assertEquals("Teh ", vault.box.text.toString()) // nothing changed, nothing learned
+        val term = inApp("com.termux")
+        "teh. ls  ".forEach { term.board.typist.type(it.toString()) }
+        assertEquals("teh. ls  ", term.box.text.toString()) // no capitals, no fixes, no double-space full stop
+        val prefs = Prefs(ctx)
+        prefs.kbSmartApps = false
+        val plain = inApp("com.termux")
+        "teh ".forEach { plain.board.typist.type(it.toString()) }
+        assertEquals("The ", plain.box.text.toString())
+        prefs.kbSmartApps = true
+    }
+
+    @Test
+    fun floatingKeyboardDragsAndGoesBack() {
+        val prefs = Prefs(ctx)
+        prefs.kbOneHand = "float"
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val box = EditText(activity)
+        var ic: InputConnection? = null
+        var moved = 0f to 0f
+        var lifted = false
+        var shapes = 0
+        lateinit var frame: FloatFrame
+        val host = object : KeyHost {
+            override fun connection() = ic
+            override fun moveFloat(dx: Float, dy: Float, done: Boolean) {
+                moved = moved.first + dx to moved.second + dy
+                if (done) lifted = true
+                frame.move(dx, dy, done)
+            }
+            override fun shapeChanged() { shapes++; frame.floating = frame.board.floating }
+        }
+        val board = KeyboardView(activity, host)
+        frame = FloatFrame(activity, board)
+        val root = FrameLayout(activity)
+        root.addView(box, FrameLayout.LayoutParams(-1, -2))
+        root.addView(frame, FrameLayout.LayoutParams(-1, -1))
+        activity.setContentView(root)
+        val ei = info(InputType.TYPE_CLASS_TEXT)
+        ic = box.onCreateInputConnection(ei)
+        board.start(ei, offerGlobe = true)
+        frame.floating = board.floating
+        fun lay() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1080, 2200)
+        }
+        lay()
+        idle()
+        assertTrue(board.floating)
+        assertTrue("narrower than the screen", board.width < 1080)
+        assertTrue(board.top > 0 && board.bottom < 2200)
+        assertNotNull(board.centreOf(KeyKind.GRIP))
+        assertFalse(board.splitNow())
+        // Typing still works.
+        tap(board, KeyKind.CHAR, "h")
+        assertEquals("h", box.text.toString().lowercase())
+        // Drag the bar up and left.
+        val (gx, gy) = board.centreOf(KeyKind.GRIP)!!
+        val top0 = board.top
+        val tm = SystemClock.uptimeMillis()
+        board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, gx, gy, 0))
+        val mv = MotionEvent.obtain(tm, tm + 20, MotionEvent.ACTION_MOVE, gx, gy, 0)
+        board.dispatchTouchEvent(mv)
+        val mv2 = MotionEvent.obtain(tm, tm + 40, MotionEvent.ACTION_MOVE, gx - 100, gy - 300, 0)
+        board.dispatchTouchEvent(mv2)
+        board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 60, MotionEvent.ACTION_UP, gx - 100, gy - 300, 0))
+        assertTrue(lifted)
+        assertEquals(-300f, moved.second, 1f)
+        lay()
+        assertTrue("moved up: ${board.top} < $top0", board.top < top0)
+        assertTrue(prefs.kbFloatY < 0.6f) // remembered
+        val shotFile = System.getenv("SHOT_DIR")
+        if (shotFile != null) {
+            val bmp = Bitmap.createBitmap(1080, 2200, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(bmp))
+            java.io.File(shotFile).mkdirs()
+            java.io.File(shotFile, "floating.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // [ ] goes back to full width.
+        tap(board, KeyKind.FULL)
+        assertEquals("off", prefs.kbOneHand)
+        assertFalse(frame.floating)
+        assertTrue(shapes > 0)
+        lay()
+        assertEquals(1080, board.width)
+        assertEquals(null, board.centreOf(KeyKind.GRIP))
+        prefs.kbFloatX = 0.5f
+        prefs.kbFloatY = 0.6f
     }
 }

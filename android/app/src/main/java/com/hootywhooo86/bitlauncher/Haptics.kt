@@ -57,6 +57,16 @@ object Haptics {
             VibrationEffect.createWaveform(longArrayOf(0) + style.timings, -1)
         }
 
+    /**
+     * A lighter version of a style for fast typing: just its first pulse, shorter and softer, so a
+     * burst of keys feels like a patter rather than a rattle.
+     */
+    fun light(style: Style): Style {
+        val i = style.strengths.indexOfFirst { it > 0 }.coerceAtLeast(0)
+        return Style(style.key + "-light", style.name, style.about,
+            longArrayOf(minOf(style.timings[i], 10L)), intArrayOf(maxOf(40, style.strengths.max() * 45 / 100)))
+    }
+
     /** Play a style. False if the phone can't vibrate. */
     fun play(context: Context, style: Style): Boolean {
         val v = vibrator(context) ?: return false

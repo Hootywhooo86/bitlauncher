@@ -652,6 +652,8 @@ class SettingsActivity : Activity() {
         section("KEYBOARD OPTIONS")
         toggleRow("Key clicks", "Chiptune blips: one for letters, one each for space, delete and Enter. Quiet on silent, and when All sounds is off.", prefs.kbSounds) { v -> changed { prefs.kbSounds = v } }
         toggleRow("Key pop-ups", "The letter jumps up above your finger.", prefs.kbPopups) { v -> changed { prefs.kbPopups = v } }
+        toggleRow("Lighter buzz when typing fast", "Keys pressed in quick succession get a short, soft tap instead of the full buzz, so fast typing feels like a patter, not a rattle.", prefs.kbSoftFast) { v -> changed { prefs.kbSoftFast = v } }
+        toggleRow("Plain keyboard in some apps", "Password managers and authenticators get no suggestions, pop-ups or clicks, and teach the keyboard nothing. Terminals and code editors get no autocorrect, automatic capitals or double-space full stop.", prefs.kbSmartApps) { v -> changed { prefs.kbSmartApps = v } }
         toggleRow("Capitals automatically", "At the start of sentences, where the app asks for it.", prefs.kbAutoCap) { v -> changed { prefs.kbAutoCap = v } }
         toggleRow("Double space for full stop", null, prefs.kbDoubleSpace) { v -> changed { prefs.kbDoubleSpace = v } }
 
@@ -740,8 +742,8 @@ class SettingsActivity : Activity() {
         body.addView(note("Splits the letters in two with a gap in the middle, so each thumb has its own half. AUTO splits when the keyboard is wide: your Fold open, or a phone on its side."))
         row(listOf("AUTO" to "auto", "ALWAYS" to "on", "NEVER" to "off").map { (label, v) -> choice(label, prefs.kbSplit == v) { changed { prefs.kbSplit = v } } })
         section("ONE-HANDED")
-        body.addView(note("A narrower keyboard against one side, for typing with one thumb. The spare strip beside it switches sides or goes back to full width. Not used while the keys are split."))
-        row(listOf("OFF" to "off", "LEFT" to "left", "RIGHT" to "right").map { (label, v) -> choice(label, prefs.kbOneHand == v) { changed { prefs.kbOneHand = v } } })
+        body.addView(note("LEFT and RIGHT: a narrower keyboard against one side, for typing with one thumb; the spare strip beside it switches sides or goes back to full width. FLOAT: a smaller keyboard you drag anywhere by the dotted bar on top, so the app keeps the whole screen; [ ] on the bar goes back to full width. Split keys stay off while one-handed or floating."))
+        row(listOf("OFF" to "off", "LEFT" to "left", "RIGHT" to "right", "FLOAT" to "float").map { (label, v) -> choice(label, prefs.kbOneHand == v) { changed { prefs.kbOneHand = v } } })
         toggleRow("Number row", "1 to 0 above the letters. Off gives the letters more room; hold Q to P for their numbers instead.", prefs.kbNumberRow) { v -> changed { prefs.kbNumberRow = v } }
         toggleRow("Repeat G and V", "Split letters go five a side with G and V on both halves, so either thumb reaches them. Off keeps the usual rows, cut down the middle.", prefs.kbSplitRepeat) { v -> changed { prefs.kbSplitRepeat = v } }
         body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })

@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -76,6 +77,33 @@ object KeyLayouts {
             InputType.TYPE_CLASS_NUMBER -> v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
             else -> false
         }
+    }
+
+    /** Apps that want a plainer keyboard. */
+    enum class App { NORMAL, PRIVATE, CODE }
+
+    /** Password managers and authenticators: nothing learned, no suggestions, no pop-ups or clicks. */
+    private val PRIVATE_APPS = setOf(
+        "com.x8bit.bitwarden", "com.bitwarden.authenticator", "com.agilebits.onepassword", "com.lastpass.lpandroid",
+        "com.dashlane", "keepass2android.keepass2android", "keepass2android.keepass2android_nonet",
+        "com.kunzisoft.keepass.free", "com.kunzisoft.keepass.libre", "proton.android.pass",
+        "com.callpod.android_apps.keeper", "io.enpass.app", "com.nordpass.android.app.password.manager",
+        "com.google.android.apps.authenticator2", "com.authy.authy", "com.azure.authenticator",
+        "com.duosecurity.duomobile", "com.beemdevelopment.aegis", "org.fedorahosted.freeotp",
+    )
+
+    /** Terminals and code editors: no autocorrect, no automatic capitals, no double-space full stop. */
+    private val CODE_APPS = setOf(
+        "com.termux", "com.server.auditor.ssh.client", "org.connectbot", "com.sonelli.juicessh",
+        "jackpal.androidterm", "com.foxdebug.acode", "com.foxdebug.acodefree", "com.rhmsoft.code",
+        "ru.iiec.pydroid3", "com.spck.mobile", "io.github.rosemoe.sora", "com.rhmsoft.edit",
+    )
+
+    fun appKind(pkg: String?): App = when (pkg) {
+        null -> App.NORMAL
+        in PRIVATE_APPS -> App.PRIVATE
+        in CODE_APPS -> App.CODE
+        else -> App.NORMAL
     }
 
     enum class Enter { NEWLINE, SEARCH, SEND, GO, NEXT, DONE }
@@ -363,6 +391,10 @@ interface KeyHost {
     fun hide() {}
     /** Hand over to the phone's voice typing. False if there isn't one turned on. */
     fun voice(): Boolean = false
+    /** The floating keyboard was dragged by [dx], [dy] pixels; [done] once the finger lifts. */
+    fun moveFloat(dx: Float, dy: Float, done: Boolean) {}
+    /** Floating was switched on or off: the window changes shape. */
+    fun shapeChanged() {}
 }
 
 /** The typing rules, separate from the drawing so they can be tested on a plain text box. */
@@ -480,14 +512,17 @@ class Typist(private val host: KeyHost) {
      * no new words, no pairs, no aim.
      */
     val incognito: Boolean
-        get() = editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        get() = editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0 || app == KeyLayouts.App.PRIVATE
+
+    /** What sort of app this is: password managers and terminals get a plainer keyboard. */
+    var app = KeyLayouts.App.NORMAL
 
     /** Learning is on and this box allows it. */
     private val learning get() = learn && !incognito
 
     /** Does this box get word help? Not passwords, addresses, numbers, or boxes that ask for none. */
     val wordHelp: Boolean
-        get() = words != null && suggest && this.field == KeyLayouts.Field.TEXT && !KeyLayouts.password(editor) &&
+        get() = words != null && suggest && this.field == KeyLayouts.Field.TEXT && !KeyLayouts.password(editor) && app == KeyLayouts.App.NORMAL &&
             editor.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
             (editor.inputType and InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
 
@@ -508,6 +543,7 @@ class Typist(private val host: KeyHost) {
     /** Capital at the start of a sentence, if the box asks for it. */
     fun recap() {
         if (shift == Shift.LOCK || !autoCap || mode != KeyLayouts.Mode.LETTERS || word.isNotEmpty()) return
+        if (app == KeyLayouts.App.CODE) { if (shift == Shift.ONCE) shift = Shift.OFF; return }
         val wants = editor.inputType and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         if (wants == 0) return
         val caps = try { host.connection()?.getCursorCapsMode(editor.inputType) ?: 0 } catch (e: Exception) { 0 }
@@ -556,7 +592,7 @@ class Typist(private val host: KeyHost) {
             return
         }
         smartSpace = false
-        if (t == " " && doubleSpace && field == KeyLayouts.Field.TEXT && now - lastSpace < 700) {
+        if (t == " " && doubleSpace && field == KeyLayouts.Field.TEXT && app != KeyLayouts.App.CODE && now - lastSpace < 700) {
             val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
             if (before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
                 ic.deleteSurroundingText(1, 0)
@@ -1119,9 +1155,54 @@ class PixelKeyboard : InputMethodService(), KeyHost {
         try { getSystemService(android.content.ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipWatch) } catch (e: Exception) {}
     }
 
+    private var frame: FloatFrame? = null
+
     override fun onCreateInputView(): View {
         Pixel.load(this)
-        return KeyboardView(this, this).also { board = it }
+        val b = KeyboardView(this, this).also { board = it }
+        return FloatFrame(this, b).also { frame = it }
+    }
+
+    /**
+     * Floating, the keyboard's window covers the whole screen but is see-through: the app keeps
+     * all its room, and only the board itself takes touches. Otherwise it's the usual strip along the bottom.
+     */
+    private fun applyShape() {
+        val f = frame ?: return
+        val on = board?.floating == true
+        f.floating = on
+        try {
+            val w = window?.window ?: return
+            val h = if (on) android.view.ViewGroup.LayoutParams.MATCH_PARENT else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, h)
+            w.findViewById<View>(android.R.id.inputArea)?.let { a -> a.layoutParams?.let { lp -> lp.height = h; a.layoutParams = lp } }
+            f.layoutParams?.let { lp -> lp.height = h; f.layoutParams = lp }
+            f.requestLayout()
+        } catch (e: Exception) {
+            // A phone that won't let the window change shape: it stays at the bottom, still floating-sized.
+        }
+    }
+
+    override fun shapeChanged() = applyShape()
+
+    override fun moveFloat(dx: Float, dy: Float, done: Boolean) {
+        frame?.move(dx, dy, done)
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val f = frame ?: return
+        val b = board ?: return
+        if (!f.floating) return
+        val root = window?.window?.decorView ?: return
+        if (root.height == 0) return
+        // The app keeps the whole screen; touches only land on the board.
+        outInsets.contentTopInsets = root.height
+        outInsets.visibleTopInsets = root.height
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        val at = IntArray(2)
+        b.getLocationInWindow(at)
+        outInsets.touchableRegion.set(at[0], at[1], at[0] + b.width, at[1] + b.height)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -1131,6 +1212,7 @@ class PixelKeyboard : InputMethodService(), KeyHost {
         // Copies made while another keyboard was up, or before this one started.
         Clips.read(this)
         board?.start(info, globe)
+        applyShape()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -1190,6 +1272,53 @@ class PixelKeyboard : InputMethodService(), KeyHost {
     override fun hide() = requestHideSelf(0)
 }
 
+/**
+ * What the keyboard service shows: the board along the bottom, or, floating, the board on its own
+ * somewhere over a see-through screen, wherever you last dragged it.
+ */
+@SuppressLint("ViewConstructor")
+class FloatFrame(context: Context, val board: KeyboardView) : android.widget.FrameLayout(context) {
+    var floating = false
+        set(v) {
+            if (v && !field) { val p = Prefs(context); fx = p.kbFloatX; fy = p.kbFloatY }
+            field = v
+            requestLayout()
+        }
+    /** Where the floating board sits, as fractions of the room it can move in. */
+    internal var fx = 0.5f
+    internal var fy = 0.6f
+
+    init {
+        addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!floating) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val bw = minOf(Pixel.dpi(context, 380), (w * 0.86f).toInt())
+        board.measure(MeasureSpec.makeMeasureSpec(bw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) board.measuredHeight else MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, maxOf(h, board.measuredHeight))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (!floating) { super.onLayout(changed, l, t, r, b); return }
+        val x = (fx * maxOf(0, width - board.measuredWidth)).toInt()
+        val y = (fy * maxOf(0, height - board.measuredHeight)).toInt()
+        board.layout(x, y, x + board.measuredWidth, y + board.measuredHeight)
+    }
+
+    /** Dragged by the bar: move, and remember where once the finger lifts. */
+    fun move(dx: Float, dy: Float, done: Boolean) {
+        val roomX = (width - board.width).toFloat()
+        val roomY = (height - board.height).toFloat()
+        if (roomX > 0) fx = ((fx * roomX + dx) / roomX).coerceIn(0f, 1f)
+        if (roomY > 0) fy = ((fy * roomY + dy) / roomY).coerceIn(0f, 1f)
+        requestLayout()
+        if (done) Prefs(context).let { it.kbFloatX = fx; it.kbFloatY = fy }
+    }
+}
+
 /** Android's "keyboard settings" button lands here and goes straight to the keyboard page. */
 class KeyboardSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1213,6 +1342,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         private const val REPEAT_START_MS = 400L
         private const val REPEAT_MS = 50L
         private const val TOOL_CELLS = 7f
+        private const val FAST_MS = 140L
         private val ARROWS = setOf("left", "right", "up", "down")
     }
 
@@ -1243,6 +1373,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     internal var oneHand = "off"
     private var numberRow = true
     private var voiceKey = true
+    private var softFast = true
+    private var smartApps = true
     /** Where you land on each key (read before init runs readPrefs). */
     internal var aim = KeyAim()
     private var learnAim = true
@@ -1276,7 +1408,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         isHapticFeedbackEnabled = true
         setOnApplyWindowInsetsListener { v, insets ->
             // Leave room for the gesture bar when the keyboard sits behind it.
-            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom else 0
+            // Floating, it sits wherever you put it: no room needed.
+            val bottom = if (floating) 0 else if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom else 0
             if (bottom != paddingBottom) { v.setPadding(0, 0, 0, bottom); requestLayout() }
             insets
         }
@@ -1367,6 +1500,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         oneHand = p.kbOneHand
         numberRow = p.kbNumberRow
         voiceKey = p.kbVoiceKey
+        softFast = p.kbSoftFast
+        smartApps = p.kbSmartApps
         hapticStyle = Haptics.style(if (haptic == "match") p.hapticStyle else haptic)
         motion = p.animations && android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
@@ -1377,7 +1512,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         realEditor = info
         searching = false
         globe = offerGlobe
-        password = KeyLayouts.password(info)
+        typist.app = if (smartApps) KeyLayouts.appKind(info.packageName) else KeyLayouts.App.NORMAL
+        password = KeyLayouts.password(info) || typist.app == KeyLayouts.App.PRIVATE
         typist.start(info)
         builtFor = ""
         requestLayout()
@@ -1428,20 +1564,32 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = (rows().sumOf { it.h.toDouble() } * rowHeight()).toInt() + Pixel.dpi(context, 8) + paddingBottom
+        val h = (rows().sumOf { it.h.toDouble() } * rowHeight() + gripH()).toInt() + Pixel.dpi(context, 8) + paddingBottom
         setMeasuredDimension(w, h)
     }
 
+    /** Floating: a smaller keyboard you can drag anywhere over the app. */
+    internal val floating get() = oneHand == "float"
+
+    private fun gripH() = if (floating) rowHeight() * 0.42f else 0f
+
     internal fun switchOneHand(side: String) {
+        val was = floating
         oneHand = side
         Prefs(context).kbOneHand = side
         builtFor = ""
+        if (floating != was) {
+            if (floating) setPadding(0, 0, 0, 0)
+            requestApplyInsets()
+            host.shapeChanged()
+        }
         requestLayout()
         invalidate()
     }
 
     /** Split keys: on when asked, or by itself when the keyboard is wide (the Fold open, a phone on its side). */
     internal fun splitNow(): Boolean {
+        if (floating) return false
         if (typist.mode != KeyLayouts.Mode.LETTERS && typist.mode != KeyLayouts.Mode.SYMBOLS && typist.mode != KeyLayouts.Mode.SYMBOLS2) return false
         return when (split) {
             "on" -> true
@@ -1459,13 +1607,13 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val out = mutableListOf<Placed>()
         val maxW = Pixel.dpi(context, 760)
         // One-handed: a narrower board against one side, the spare strip holding the side buttons.
-        val narrow = !splitting && oneHand != "off" && width >= Pixel.dpi(context, 280)
+        val narrow = !splitting && (oneHand == "left" || oneHand == "right") && width >= Pixel.dpi(context, 280)
         val boardW = if (splitting) width else if (narrow) minOf((width * 0.82f).toInt(), maxW) else minOf(width, maxW)
         val left0 = if (narrow) (if (oneHand == "left") 0f else (width - boardW).toFloat()) else (width - boardW) / 2f
         var lettersTop = -1f
         val gapX = Pixel.dpi(context, 3).toFloat()
         val gapY = Pixel.dpi(context, 5).toFloat()
-        var top = Pixel.dpi(context, 4).toFloat()
+        var top = Pixel.dpi(context, 4).toFloat() + gripH()
         val unit = boardW / 10f
         // Split: each half of a row keeps its shape, with a gap down the middle for your thumbs.
         // Halves stop growing at a thumb's reach; on a wide screen the gap takes the rest.
@@ -1513,6 +1661,14 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             }
             if (lettersTop < 0 && row.keys.none { it.kind == KeyKind.SUGGEST }) lettersTop = top
             top += rh
+        }
+        if (floating) {
+            // The bar to drag it by, and the way back to full width.
+            val g = gripH()
+            val pad = Pixel.dpi(context, 2).toFloat()
+            val fullW = boardW * 0.15f
+            out += Placed(Key(KeyKind.GRIP), RectF(left0 + fullW, pad, left0 + boardW - fullW, g), RectF(left0, 0f, left0 + boardW - fullW, g + pad))
+            out += Placed(Key(KeyKind.FULL, "[ ]"), RectF(left0 + boardW - fullW, pad, left0 + boardW - pad, g), RectF(left0 + boardW - fullW, 0f, left0 + boardW, g + pad))
         }
         if (narrow && lettersTop >= 0) {
             // The spare strip: switch sides on top, back to full width below.
@@ -1575,6 +1731,16 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         layoutKeys()
         val pal = palette()
         canvas.drawColor(pal.bg)
+        if (floating) {
+            // A pixel frame round the floating board.
+            paint.color = withAlpha(pal.text, 120)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            canvas.drawRect(0f, 0f, w, b.toFloat(), paint)
+            canvas.drawRect(0f, h - b, w, h, paint)
+            canvas.drawRect(0f, 0f, b.toFloat(), h, paint)
+            canvas.drawRect(w - b, 0f, w, h, paint)
+        }
         for (p in placed) drawKey(canvas, p, pal)
         drawTrail(canvas, pal)
         drawDust(canvas, pal)
@@ -1878,6 +2044,18 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.EMOJI_GRID -> { drawEmojiGrid(canvas, r, pal); return }
             KeyKind.CLIP_LIST -> { drawClips(canvas, r, pal); return }
             KeyKind.GIF_GRID -> { drawGifs(canvas, r, pal); return }
+            KeyKind.GRIP -> {
+                // Two rows of pixel dots: something to get hold of.
+                paint.color = withAlpha(ink, 150)
+                val s = b * 2f
+                var x = r.centerX() - s * 9
+                while (x <= r.centerX() + s * 8) {
+                    canvas.drawRect(x, r.centerY() - s * 1.5f, x + s, r.centerY() - s * 0.5f, paint)
+                    canvas.drawRect(x + s, r.centerY() + s * 0.5f, x + s * 2, r.centerY() + s * 1.5f, paint)
+                    x += s * 2
+                }
+                return
+            }
             KeyKind.EMOJI_SEARCH -> {
                 if (emojiTab == -1) {
                     paint.color = withAlpha(pal.enter, 80)
@@ -2010,6 +2188,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         var anchorX = downX
         var altIndex = 0
         var repeats = 0
+        /** Where the finger was on the screen, while dragging the floating keyboard. */
+        var rawX = Float.NaN
+        var rawY = Float.NaN
     }
     private var press: Press? = null
     private val preview = KeyPreview(context)
@@ -2052,7 +2233,16 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             }
             MotionEvent.ACTION_MOVE -> press?.let { p ->
                 val i = e.findPointerIndex(p.id)
-                if (i >= 0) {
+                if (i >= 0 && p.placed.key.kind == KeyKind.GRIP) {
+                    // The board moves under the finger, so go by where the finger is on the screen.
+                    val rx = e.rawX
+                    val ry = e.rawY
+                    if (p.rawX.isNaN()) { p.rawX = rx; p.rawY = ry }
+                    host.moveFloat(rx - p.rawX, ry - p.rawY, false)
+                    p.rawX = rx
+                    p.rawY = ry
+                    p.dragging = true
+                } else if (i >= 0) {
                     if (p.path.isNotEmpty()) for (h in 0 until e.historySize) p.path += e.getHistoricalX(i, h) to e.getHistoricalY(i, h)
                     move(p, e.getX(i), e.getY(i))
                 }
@@ -2204,6 +2394,11 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         cancelTimers()
         press = null
         val k = p.placed.key
+        if (k.kind == KeyKind.GRIP) {
+            host.moveFloat(0f, 0f, true)
+            invalidate()
+            return
+        }
         if (k.kind == KeyKind.BACK && p.dragging) {
             typist.endWordWipe(commit)
             invalidate()
@@ -2245,6 +2440,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.GLOBE -> host.nextKeyboard()
             KeyKind.SIDE -> switchOneHand(if (oneHand == "left") "right" else "left")
             KeyKind.FULL -> switchOneHand("off")
+            KeyKind.GRIP -> {}
             KeyKind.GEAR -> host.openSettings()
             KeyKind.HIDE -> { if (searching) endSearch(false); host.hide() }
             KeyKind.SUGGEST -> {
@@ -2577,12 +2773,21 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     // ------------------------------------------------------------------ feedback
 
-    private fun feedback(kind: KeyKind) {
-        val style = hapticStyle
+    /** When the last key buzzed, and whether that buzz was the light one (for tests). */
+    private var lastBuzz = 0L
+    internal var lastBuzzLight = false
+
+    private fun feedback(kind: KeyKind, now: Long = SystemClock.uptimeMillis()) {
+        // Typing fast (keys under 140 ms apart): a lighter buzz.
+        val fast = softFast && now - lastBuzz < FAST_MS
+        lastBuzz = now
+        lastBuzzLight = fast && haptic != Haptics.OFF
+        val style = hapticStyle?.let { if (fast) Haptics.light(it) else it }
+        val tap = if (fast) HapticFeedbackConstants.CLOCK_TICK else HapticFeedbackConstants.KEYBOARD_TAP
         when {
             haptic == Haptics.OFF -> {}
-            style != null -> if (!Haptics.play(context, style)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            else -> performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            style != null -> if (!Haptics.play(context, style)) performHapticFeedback(tap)
+            else -> performHapticFeedback(tap)
         }
         if (!sounds || password || kind == KeyKind.NONE) return
         val am = context.getSystemService(AudioManager::class.java)
