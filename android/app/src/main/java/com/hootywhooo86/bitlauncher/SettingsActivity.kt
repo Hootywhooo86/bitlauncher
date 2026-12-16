@@ -268,6 +268,9 @@ class SettingsActivity : Activity() {
             choice("UNLOCKED", !prefs.layoutLocked) { changed { prefs.layoutLocked = false } },
         ))
 
+        section("UNFOLDED")
+        toggleRow("Hide Android's taskbar on home", "Unfolded, the Pixel's taskbar pops up over home and can stay stuck over the next app you open. On, home keeps it tucked away so it doesn't follow you into apps. Swipe up from the bottom edge to bring it back for a moment.", prefs.hideTaskbar) { v -> changed { prefs.hideTaskbar = v } }
+
         section("DOCK")
         for ((key, name) in DockStyles.ALL) body.addView(choice(name.uppercase(), prefs.dockStyle == key) { changed { prefs.dockStyle = key } }.full())
 

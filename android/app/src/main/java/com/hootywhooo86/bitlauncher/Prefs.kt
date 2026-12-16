@@ -344,6 +344,11 @@ class Prefs(context: Context) {
     var kbSoftFast: Boolean
         get() = sp.getBoolean("kbSoftFast", true)
         set(v) = sp.edit().putBoolean("kbSoftFast", v).apply()
+
+    /** Unfolded, keep Android's taskbar tucked away while home is showing. */
+    var hideTaskbar: Boolean
+        get() = sp.getBoolean("hideTaskbar", true)
+        set(v) = sp.edit().putBoolean("hideTaskbar", v).apply()
     var kbAim: String
         get() = mine.getString("kbAim", "") ?: ""
         set(v) = mine.edit().putString("kbAim", v).apply()
@@ -661,6 +666,7 @@ class Prefs(context: Context) {
         .put("kbSecondLang", kbSecondLang)
         .put("kbSmartApps", kbSmartApps)
         .put("kbSoftFast", kbSoftFast)
+        .put("hideTaskbar", hideTaskbar)
         .put("kbEmojiSuggest", kbEmojiSuggest)
         .put("kbTouchLearn", kbTouchLearn)
         .put("kbGifProvider", kbGifProvider)
@@ -752,6 +758,7 @@ class Prefs(context: Context) {
         kbSecondLang = o.optString("kbSecondLang", kbSecondLang)
         kbSmartApps = o.optBoolean("kbSmartApps", kbSmartApps)
         kbSoftFast = o.optBoolean("kbSoftFast", kbSoftFast)
+        hideTaskbar = o.optBoolean("hideTaskbar", hideTaskbar)
         kbEmojiSuggest = o.optBoolean("kbEmojiSuggest", kbEmojiSuggest)
         kbTouchLearn = o.optBoolean("kbTouchLearn", kbTouchLearn)
         kbGifProvider = o.optString("kbGifProvider", kbGifProvider)

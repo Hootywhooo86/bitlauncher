@@ -84,4 +84,22 @@ class FoldTest {
         assertEquals(1, ws.panes)
         assertTrue(!controller.get().isFinishing)
     }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun unfoldedHomeTucksTheTaskbarAway() {
+        val controller = Robolectric.buildActivity(LauncherActivity::class.java).setup()
+        idle()
+        val home = controller.get()
+        // Folded: Android's bars are left alone.
+        assertTrue(!home.wantsTaskbarHidden())
+        RuntimeEnvironment.setQualifiers("w841dp-h701dp")
+        controller.configurationChange()
+        idle()
+        assertTrue(home.wantsTaskbarHidden())
+        // The setting turns it off.
+        Prefs(home).hideTaskbar = false
+        assertTrue(!home.wantsTaskbarHidden())
+        Prefs(home).hideTaskbar = true
+    }
 }

@@ -178,6 +178,8 @@ class LauncherActivity : Activity() {
         applyScene()
         refreshWeather()
         Popups.homeShowing = true
+        taskbarHidden = null
+        applyTaskbar()
         NotificationHub.onArrival(onArrival)
         lastTouch = android.os.SystemClock.uptimeMillis()
         registerReceiver(batteryWatch, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { onBattery(it) }
@@ -186,6 +188,38 @@ class LauncherActivity : Activity() {
         updateFun()
         root.removeCallbacks(attractCheck)
         root.postDelayed(attractCheck, 15_000)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyTaskbar()
+    }
+
+    /** Whether home last asked Android to tuck the taskbar away (null: not asked yet). */
+    private var taskbarHidden: Boolean? = null
+
+    /**
+     * Unfolded, the Pixel's taskbar pops up on any home screen that isn't Google's, and nothing
+     * tells it to go away when an app opens, so it can sit over the app. Home asks Android to
+     * keep it tucked away instead: it stays hidden on home and doesn't come along into apps.
+     * A swipe up from the bottom edge still brings it (and the gesture bar) back. Folded, or
+     * with the setting off, Android's bars are left alone.
+     */
+    internal fun wantsTaskbarHidden(): Boolean =
+        prefs.hideTaskbar && resources.configuration.screenWidthDp >= 600
+
+    private fun applyTaskbar() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val hide = wantsTaskbarHidden()
+        if (taskbarHidden == hide) return
+        val c = window.insetsController ?: return
+        taskbarHidden = hide
+        if (hide) {
+            c.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsets.Type.navigationBars())
+        } else {
+            c.show(WindowInsets.Type.navigationBars())
+        }
     }
 
     override fun onPause() {
@@ -442,6 +476,7 @@ class LauncherActivity : Activity() {
 
     /** Size the dock and pad the pages around the system bars. */
     private fun positionChrome() {
+        applyTaskbar()
         dock.style = prefs.dockStyle
         dock.look.accent = prefs.accent
         workspace.transition = prefs.pageTransition
