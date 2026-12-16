@@ -804,10 +804,10 @@ class KeyboardTest {
         val (sx, sy) = r.board.centreOf(KeyKind.SUGGEST)!!
         val strip = r.board.keysShown()
         assertTrue(strip.isNotEmpty())
-        // Fifth of six cells on the strip, between the gear and the hide button.
+        // Fifth of seven cells on the strip, between the gear and the hide button.
         val left = r.board.centreOf(KeyKind.GEAR)!!.first * 2
         val right = r.board.centreOf(KeyKind.HIDE)!!.first * 2 - r.board.width
-        val x = left + (right - left) * 4.5f / 6f
+        val x = left + (right - left) * 4.5f / 7f
         val tm = SystemClock.uptimeMillis()
         r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, x, sy, 0))
         r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 30, MotionEvent.ACTION_UP, x, sy, 0))
@@ -815,5 +815,137 @@ class KeyboardTest {
         assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()?.toString().orEmpty().contains("voice typing"))
         assertEquals("", r.box.text.toString())
         assertTrue(sx > 0)
+    }
+
+    private fun relayout(r: Rig) {
+        r.board.requestLayout()
+        r.board.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.AT_MOST))
+        r.board.layout(0, r.board.top, 1080, r.board.top + r.board.measuredHeight)
+    }
+
+    @Test
+    fun emojiSearchFindsByName() {
+        val names = Emoji.names(ctx)
+        assertTrue(names.size > 1000)
+        assertEquals("\uD83C\uDF55", Emoji.search(names, "pizza").first())
+        assertEquals("\uD83D\uDE02", Emoji.search(names, "lol").first()) // the everyday word's own emoji first
+        assertTrue(Emoji.search(names, "red heart").first().startsWith("\u2764"))
+        assertTrue(Emoji.search(names, "pizz").any { it.startsWith("\uD83C\uDF55") }) // as you type
+        assertTrue(Emoji.search(names, "zzqx").isEmpty())
+
+        val r = rig()
+        r.board.typist.mode = KeyLayouts.Mode.EMOJI
+        relayout(r)
+        tap(r.board, KeyKind.EMOJI_SEARCH)
+        assertTrue(r.board.searching)
+        relayout(r)
+        "dog".forEach { tap(r.board, KeyKind.CHAR, it.toString()) }
+        assertEquals("dog", r.board.searchText().lowercase())
+        assertEquals("", r.box.text.toString()) // the letters go to the search, not the app
+        shot(r, "emoji-search.png")
+        tap(r.board, KeyKind.ENTER)
+        assertFalse(r.board.searching)
+        assertEquals(KeyLayouts.Mode.EMOJI, r.board.typist.mode)
+        assertEquals(-1, r.board.emojiTab)
+        assertEquals("\uD83D\uDC36", r.board.emojiHits.first())
+    }
+
+    @Test
+    fun shortcutsExpandOnSpaceAndUndo() {
+        val prefs = Prefs(ctx)
+        prefs.kbShortcuts = mapOf("omw" to "On my way!", "addr" to "12 Pixel Lane")
+        val r = wordRig()
+        val t = r.board.typist
+        "omw".forEach { t.type(it.toString()) }
+        assertTrue(t.bar.toString(), "On my way!" in t.bar) // waiting in the middle
+        t.type(" ")
+        assertEquals("On my way! ", r.box.text.toString())
+        t.delete() // straight after: your short word back
+        assertEquals("Omw", r.box.text.toString())
+        t.type(" ")
+        "addr ".forEach { t.type(it.toString()) }
+        assertTrue(r.box.text.toString(), r.box.text.toString().endsWith("12 Pixel Lane "))
+        prefs.kbShortcuts = emptyMap()
+    }
+
+    @Test
+    fun pinnedClipsStayPut() {
+        Clips.clear()
+        Clips.setPins(emptyList())
+        val r = rig()
+        Clips.add("my address")
+        Clips.add("a code")
+        r.board.typist.mode = KeyLayouts.Mode.CLIPS
+        relayout(r)
+        // Hold the second clip ("my address") to pin it.
+        val (cx, cy) = r.board.centreOf(KeyKind.CLIP_LIST)!!
+        assertEquals("a code", Clips.all()[0].text)
+        val rowH = Pixel.dpi(ctx, 51).toFloat()
+        val top = cy - (3.86f * rowH - Pixel.dpi(ctx, 5)) / 2
+        val y = top + rowH * 0.95f * 1.5f
+        val tm = SystemClock.uptimeMillis()
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, cx, y, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 700, MotionEvent.ACTION_UP, cx, y, 0))
+        assertEquals("", r.box.text.toString()) // held, not pasted
+        assertEquals(listOf("my address"), Prefs(ctx).kbPinnedClips)
+        assertEquals("my address", Clips.all().first().text)
+        shot(r, "clips-pinned.png")
+        // Clearing leaves pins; so does a pile of new copies.
+        Clips.clear()
+        repeat(30) { Clips.add("clip $it") }
+        assertEquals("my address", Clips.all().first().text)
+        assertEquals(Clips.MAX + 1, Clips.all().size)
+        // And they're back after a restart.
+        Clips.setPins(emptyList())
+        rig()
+        assertTrue(Clips.all().any { it.text == "my address" })
+        assertTrue(Clips.togglePin(Clips.all().first { it.text == "my address" }))
+        assertEquals(emptyList<String>(), Prefs(ctx).kbPinnedClips)
+        Clips.add("secret", sensitive = true)
+        assertFalse(Clips.togglePin(Clips.all().first { it.text == "secret" }))
+        Clips.clear()
+        assertTrue(top.isFinite())
+    }
+
+    @Test
+    fun editingPageMovesSelectsAndCopies() {
+        val r = rig()
+        r.box.setText("hello world")
+        r.box.setSelection(11)
+        r.board.typist.mode = KeyLayouts.Mode.EDIT
+        relayout(r)
+        shot(r, "edit-page.png")
+        tap(r.board, KeyKind.EDIT, "left")
+        assertEquals(10, r.box.selectionStart)
+        tap(r.board, KeyKind.EDIT, "top")
+        assertEquals(0, r.box.selectionStart)
+        tap(r.board, KeyKind.EDIT, "select")
+        assertTrue(r.board.editSelect)
+        repeat(5) { tap(r.board, KeyKind.EDIT, "right") }
+        assertEquals("hello", r.box.text.substring(r.box.selectionStart, r.box.selectionEnd))
+        tap(r.board, KeyKind.EDIT, "copy")
+        assertFalse(r.board.editSelect)
+        tap(r.board, KeyKind.EDIT, "bottom")
+        assertEquals(11, r.box.selectionStart)
+        tap(r.board, KeyKind.EDIT, "paste")
+        assertEquals("hello worldhello", r.box.text.toString())
+        tap(r.board, KeyKind.EDIT, "all")
+        assertEquals(0, r.box.selectionStart)
+        assertEquals(r.box.text.length, r.box.selectionEnd)
+        tap(r.board, KeyKind.BACK) // delete takes the selection
+        assertEquals("", r.box.text.toString())
+        // Lines: up and down keep the column.
+        r.box.setText("abc\ndefgh")
+        r.box.setSelection(6)
+        tap(r.board, KeyKind.EDIT, "select")
+        tap(r.board, KeyKind.EDIT, "up")
+        assertEquals(2, r.box.selectionStart)
+        assertEquals(6, r.box.selectionEnd)
+        tap(r.board, KeyKind.EDIT, "select")
+        tap(r.board, KeyKind.SPACE)
+        assertEquals(KeyLayouts.Mode.EDIT, r.board.typist.mode) // space doesn't leave the page
+        tap(r.board, KeyKind.ABC)
+        assertEquals(KeyLayouts.Mode.LETTERS, r.board.typist.mode)
     }
 }

@@ -65,7 +65,7 @@ class SettingsActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page == WORDS_PAGE) openPage("KEYBOARD")
+        if (page == WORDS_PAGE || page == SHORTCUTS_PAGE) openPage("KEYBOARD")
         else if (page != null) openPage(null) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -111,6 +111,12 @@ class SettingsActivity : Activity() {
             body.addView(Pixel.button(this, "< KEYBOARD", accent) { openPage("KEYBOARD") }.full())
             body.addView(Pixel.label(this, WORDS_PAGE, 16f, accent).apply { setPadding(0, Pixel.dpi(context, 16), 0, 0) })
             wordsPage(accent)
+            return
+        }
+        if (page == SHORTCUTS_PAGE) {
+            body.addView(Pixel.button(this, "< KEYBOARD", accent) { openPage("KEYBOARD") }.full())
+            body.addView(Pixel.label(this, SHORTCUTS_PAGE, 16f, accent).apply { setPadding(0, Pixel.dpi(context, 16), 0, 0) })
+            shortcutsPage(accent)
             return
         }
 
@@ -174,6 +180,49 @@ class SettingsActivity : Activity() {
         if (learning.isEmpty()) body.addView(note("Nothing waiting."))
         for ((w, n) in learning.take(200)) wordRow(w, if (n == 1) "once" else "$n times", "KEEP", accent) { save(learned + (w to WordList.KEEP)) }
         if (learning.isNotEmpty()) body.addView(Pixel.button(this, "FORGET ALL STILL LEARNING", accent) { save(learned.filter { it.value >= WordList.KEEP }) }.full())
+    }
+
+    /** Text shortcuts: type a short word, get the long text. */
+    private fun shortcutsPage(accent: Int) {
+        val all = prefs.kbShortcuts
+        fun save(m: Map<String, String>) {
+            prefs.kbShortcuts = m
+            render()
+        }
+        body.addView(note("Type the short word and press space: the keyboard puts in the long text. The text waits in the middle of the strip as you type, and delete straight after puts your short word back. Kept on this phone only, left out of backups."))
+        section("ADD A SHORTCUT")
+        fun field(h: String, multi: Boolean) = android.widget.EditText(this).apply {
+            hint = h
+            setHintTextColor(Pixel.MUTED)
+            setTextColor(Pixel.INK)
+            textSize = 15f
+            isSingleLine = !multi
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                (if (multi) android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+            background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED, shadow = false)
+            val p = Pixel.dpi(context, 10)
+            setPadding(p, p, p, p)
+        }
+        val key = field("Short word, like omw", false)
+        val text = field("What it becomes, like On my way!", true)
+        body.addView(key, LinearLayout.LayoutParams(-1, -2))
+        body.addView(text, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Pixel.dpi(this@SettingsActivity, 6) })
+        body.addView(Pixel.button(this, "ADD", accent) {
+            val k = key.text.toString().trim()
+            val t = text.text.toString().trim()
+            when {
+                k.isEmpty() || t.isEmpty() -> Pixel.say(this, "Fill in both: the short word and what it becomes.")
+                k.any { !it.isLetterOrDigit() && it != '\'' } || !k.any { it.isLetter() } -> Pixel.say(this, "The short word is one word: letters and numbers, no spaces.")
+                WordList.peek()?.known(k) == true -> {
+                    save(all.filterKeys { !it.equals(k, true) } + (k.lowercase() to t))
+                    Pixel.say(this, "Added. \u201C$k\u201D is a real word too, so it'll change every time you type it.")
+                }
+                else -> { save(all.filterKeys { !it.equals(k, true) } + (k.lowercase() to t)); Pixel.say(this, "Added \u201C$k\u201D.") }
+            }
+        }.full())
+        section("YOUR SHORTCUTS (${all.size})")
+        if (all.isEmpty()) body.addView(note("None yet."))
+        for ((k, t) in all.toList().sortedBy { it.first }) wordRow(k, t.replace('\n', ' '), "DELETE", accent) { save(all - k) }
     }
 
     private fun wordRow(word: String, about: String, action: String, accent: Int, run: () -> Unit) {
@@ -616,6 +665,7 @@ class SettingsActivity : Activity() {
         toggleRow("Undo chip", "After a correction, what you typed waits on the strip: one tap puts it back and keeps it as a word.", prefs.kbUndoChip) { v -> changed { prefs.kbUndoChip = v } }
         toggleRow("Learn my aim", "Learns where your thumbs actually land on each key, folded and unfolded, and quietly moves the keys' touch areas to match. Kept on this phone only.", prefs.kbTouchLearn) { v -> changed { prefs.kbTouchLearn = v } }
         body.addView(Pixel.button(this, "YOUR WORDS (${prefs.kbLearned.count { it.value >= WordList.KEEP }})", accent) { openPage(WORDS_PAGE) }.full())
+        body.addView(Pixel.button(this, "SHORTCUTS (${prefs.kbShortcuts.size})", accent) { openPage(SHORTCUTS_PAGE) }.full())
         val learned = prefs.kbLearned.size + prefs.kbPairs.size
         if (learned > 0) body.addView(Pixel.button(this, "FORGET WHAT IT LEARNED ($learned)", accent) {
             changed {
@@ -634,11 +684,11 @@ class SettingsActivity : Activity() {
         body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
 
         section("EMOJI AND CLIPBOARD")
-        body.addView(note("Tap the smiley key, or the smiley on the strip above the keys, for emoji. The clipboard sits at the other end of the strip."))
+        body.addView(note("Tap the smiley key, or the smiley on the strip above the keys, for emoji; the magnifier on the emoji page searches them by name. The clipboard sits at the other end of the strip: hold a clip there to pin it. The cursor key beside it opens arrows, select, copy and paste."))
         toggleRow("Pixel emoji", "Emoji drawn as chunky pixels to match the keys. What you send is a normal emoji either way.", prefs.kbPixelEmoji) { v -> changed { prefs.kbPixelEmoji = v } }
         toggleRow("Voice typing key", "A mic on the strip that switches to your phone's voice typing (Google voice typing, if it's on). Speech goes to that app, not this one; its back button returns here.", prefs.kbVoiceKey) { v -> changed { prefs.kbVoiceKey = v } }
         toggleRow("Emoji suggestions", "Type an everyday word like pizza, love or lol and its emoji waits on the right of the strip. Tap it to add it after the word.", prefs.kbEmojiSuggest) { v -> changed { prefs.kbEmojiSuggest = v } }
-        toggleRow("Clipboard", "Your latest copy on the strip, one tap to paste, and your last 20 copies on the clipboard page. Kept in memory only: never saved, never backed up, gone when the phone restarts. Copies Android marks as secret show as dots.", prefs.kbClipboard) { v ->
+        toggleRow("Clipboard", "Your latest copy on the strip, one tap to paste, and your last 20 copies on the clipboard page. Kept in memory only: never saved, never backed up, gone when the phone restarts, except clips you pin, which stay on this phone (never in backups) until you unpin them. Copies Android marks as secret show as dots and can't be pinned.", prefs.kbClipboard) { v ->
             changed { prefs.kbClipboard = v }
             if (!v) Clips.clear()
         }
@@ -1495,6 +1545,7 @@ class SettingsActivity : Activity() {
 
     companion object {
         const val WORDS_PAGE = "YOUR WORDS"
+        const val SHORTCUTS_PAGE = "SHORTCUTS"
         private const val REQ_CONTACTS = 24
         private const val REQ_FILES = 41
         private const val REQ_LOCATION = 25

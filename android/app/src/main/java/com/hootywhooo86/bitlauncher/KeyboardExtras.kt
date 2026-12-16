@@ -20,6 +20,59 @@ object Emoji {
 
     fun forWord(word: String): String? = FOR_WORD[word.lowercase().replace("\u2019", "'")]
 
+    /** An emoji with its Unicode name and keywords, for search. */
+    class Named(val e: String, val name: String, val keys: List<String>)
+
+    @Volatile
+    private var named: List<Named>? = null
+
+    /** Every emoji's name and keywords (assets/keyboard/emoji_names.txt), read once. */
+    fun names(context: Context): List<Named> = named ?: synchronized(this) {
+        named ?: (try {
+            context.assets.open("keyboard/emoji_names.txt").bufferedReader().useLines { parseNames(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }).also { named = it }
+    }
+
+    /** "emoji<TAB>name<TAB>keywords" lines. Lone symbols get the colour mark, as on the page. */
+    fun parseNames(lines: Sequence<String>): List<Named> = lines.filter { it.isNotEmpty() && it[0] != '#' }.mapNotNull { l ->
+        val p = l.split('\t')
+        if (p.size < 2) null
+        else Named(if (p[0].codePointCount(0, p[0].length) == 1) p[0] + "\uFE0F" else p[0], p[1], p.getOrNull(2)?.split(' ')?.filter { it.isNotEmpty() } ?: emptyList())
+    }.toList()
+
+    /**
+     * Emoji for a search, best first: every word you type has to match the start of a word in the
+     * emoji's name or keywords. Whole-word name matches beat keywords, which beat partial ones.
+     */
+    fun search(list: List<Named>, query: String, max: Int = 96): List<String> {
+        val q = query.lowercase().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (q.isEmpty()) return emptyList()
+        val whole = q.joinToString(" ")
+        val scored = ArrayList<Pair<Int, String>>()
+        for ((i, n) in list.withIndex()) {
+            val nameWords = n.name.split(' ')
+            var total = 0
+            var ok = true
+            for (w in q) {
+                total += when {
+                    nameWords.any { it == w } -> 0
+                    n.keys.any { it == w } -> 1
+                    nameWords.any { it.startsWith(w) } -> 2
+                    n.keys.any { it.startsWith(w) } -> 3
+                    else -> { ok = false; 0 }
+                }
+                if (!ok) break
+            }
+            if (!ok) continue
+            if (n.name == whole) total -= 2
+            scored += (total * 10_000 + i) to n.e
+        }
+        // The everyday word's own emoji first: "lol" is 😂 before anything else.
+        return (listOfNotNull(forWord(whole)) + scored.sortedBy { it.first }.map { it.second }).distinct().take(max)
+    }
+
     class Category(val name: String, val icon: String, val list: List<String>)
 
     /** Single-character emoji get the "show as emoji" mark, so ❤ and ✌ come out in colour, not as text. */
@@ -111,7 +164,8 @@ object Emoji {
 
 /**
  * What you've copied lately, for the clipboard strip. Kept in memory only: it's gone when the
- * keyboard stops or the phone restarts, and it's never saved or backed up.
+ * keyboard stops or the phone restarts, and it's never saved or backed up. The one exception is a
+ * clip you pin yourself, which is kept on the phone (never in backups) until you unpin it.
  */
 object Clips {
     class Clip(val text: String, val at: Long, val sensitive: Boolean) {
@@ -123,14 +177,50 @@ object Clips {
     const val FRESH_MS = 3 * 60_000L
 
     private val list = ArrayList<Clip>()
+    /** Clips you pinned: always at the top, never pushed off or cleared, kept across restarts. */
+    private val pins = ArrayList<Clip>()
     var onChange: (() -> Unit)? = null
+    /** Pins changed: save them. */
+    var onPinsChanged: ((List<String>) -> Unit)? = null
 
-    fun all(): List<Clip> = synchronized(list) { list.toList() }
+    fun all(): List<Clip> = synchronized(list) { pins + list }
+
+    fun pinned(c: Clip) = synchronized(list) { pins.any { it === c } }
+
+    /** Load the saved pins (when the keyboard starts). */
+    fun setPins(texts: List<String>) {
+        synchronized(list) {
+            pins.clear()
+            texts.distinct().forEach { pins += Clip(it, 0L, false) }
+            list.removeAll { c -> pins.any { it.text == c.text } }
+        }
+        onChange?.invoke()
+    }
+
+    /** Pin or unpin [c]. Hidden copies (passwords and the like) can't be pinned. False if it wasn't allowed. */
+    fun togglePin(c: Clip): Boolean {
+        if (c.sensitive) return false
+        val texts = synchronized(list) {
+            if (pins.any { it === c }) {
+                pins.remove(c)
+                list.add(0, c)
+                while (list.size > MAX) list.removeAt(list.size - 1)
+            } else {
+                list.remove(c)
+                pins.add(0, c)
+            }
+            pins.map { it.text }
+        }
+        onPinsChanged?.invoke(texts)
+        onChange?.invoke()
+        return true
+    }
 
     fun add(text: String?, sensitive: Boolean = false, now: Long = SystemClock.elapsedRealtime()) {
         val t = text?.toString()?.takeIf { it.isNotBlank() }?.take(20_000) ?: return
         synchronized(list) {
             // The same text again just moves up; a clip seen before keeps its "used" mark.
+            if (pins.any { it.text == t }) return // already pinned
             val old = list.firstOrNull { it.text == t }
             if (old != null && list.first() === old) return
             list.removeAll { it.text == t }

@@ -34,14 +34,14 @@ import kotlin.math.roundToInt
 // ======================================================================= layouts
 
 /** What a key does. */
-enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, GIF_GRID, GIF_SEARCH, SIDE, FULL, NONE }
+enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, GIF_GRID, GIF_SEARCH, SIDE, FULL, EMOJI_SEARCH, EDIT, GRIP, NONE }
 
 /** One key: what it types, how wide it is (in key widths), and what holding it offers. */
 class Key(val kind: KeyKind, val text: String = "", val w: Float = 1f, val alts: String = "") {
     /** Toolbar keys and spacers have no key cap. */
     val bare get() = kind == KeyKind.GEAR || kind == KeyKind.HIDE || kind == KeyKind.SUGGEST || kind == KeyKind.NONE ||
         kind == KeyKind.EMOJI_GRID || kind == KeyKind.EMOJI_TAB || kind == KeyKind.CLIP_LIST || kind == KeyKind.GIF_GRID ||
-        kind == KeyKind.SIDE || kind == KeyKind.FULL
+        kind == KeyKind.SIDE || kind == KeyKind.FULL || kind == KeyKind.GRIP
 }
 
 /** A row of keys; [inset] is empty room at each end, in key widths, and [h] its height in rows. */
@@ -50,7 +50,7 @@ class KeyRow(val keys: List<Key>, val h: Float = 1f, val inset: Float = 0f, val 
 
 object KeyLayouts {
     enum class Field { TEXT, EMAIL, URL, NUMBER, PHONE }
-    enum class Mode { LETTERS, SYMBOLS, SYMBOLS2, NUMBERS, EMOJI, CLIPS, GIFS }
+    enum class Mode { LETTERS, SYMBOLS, SYMBOLS2, NUMBERS, EMOJI, CLIPS, GIFS, EDIT }
 
     /** What sort of box is being typed into, from what the app says about it. */
     fun field(info: EditorInfo?): Field {
@@ -166,7 +166,8 @@ object KeyLayouts {
         Mode.EMOJI -> listOf(
             toolbar,
             KeyRow(listOf(Key(KeyKind.EMOJI_GRID, w = 10f)), h = 3.86f),
-            KeyRow(listOf(Key(KeyKind.ABC, "ABC")) + Emoji.CATEGORIES.indices.map { Key(KeyKind.EMOJI_TAB, it.toString()) } + Key(KeyKind.BACK)),
+            KeyRow(listOf(Key(KeyKind.ABC, "ABC"), Key(KeyKind.EMOJI_SEARCH)) +
+                Emoji.CATEGORIES.indices.map { Key(KeyKind.EMOJI_TAB, it.toString(), w = 7f / Emoji.CATEGORIES.size) } + Key(KeyKind.BACK)),
         )
         Mode.CLIPS -> listOf(
             toolbar,
@@ -178,6 +179,19 @@ object KeyLayouts {
             KeyRow(listOf(Key(KeyKind.GIF_GRID, w = 10f)), h = 3.86f),
             KeyRow(listOf(Key(KeyKind.ABC, "ABC", w = 1.5f), Key(KeyKind.GIF_SEARCH, "Search GIFs", w = 7f), Key(KeyKind.BACK, w = 1.5f))),
         )
+        // Moving round the text: arrows, select, and copy and paste, for fixing long messages.
+        Mode.EDIT -> {
+            fun e(id: String, label: String, w: Float = 2.5f) = Key(KeyKind.EDIT, id, w = w, alts = label)
+            val h = 4.86f / 5
+            listOf(
+                toolbar,
+                KeyRow(listOf(e("home", "LINE START"), e("up", "", 5f), e("end", "LINE END")), h = h),
+                KeyRow(listOf(e("left", ""), e("select", "SELECT", 5f), e("right", "")), h = h),
+                KeyRow(listOf(e("top", "TOP"), e("down", "", 5f), e("bottom", "BOTTOM")), h = h),
+                KeyRow(listOf(e("all", "ALL"), e("copy", "COPY"), e("cut", "CUT"), e("paste", "PASTE")), h = h),
+                KeyRow(listOf(Key(KeyKind.ABC, "ABC", w = 2.5f), Key(KeyKind.SPACE, " ", w = 5f), Key(KeyKind.BACK, w = 2.5f)), h = h),
+            )
+        }
         Mode.NUMBERS -> {
             fun k(s: String, alts: String = "") = Key(KeyKind.CHAR, s, w = 2.5f, alts = alts)
             val phone = field == Field.PHONE
@@ -206,6 +220,12 @@ object KeyLayouts {
     val GIF = arrayOf(".###.###.####", "#.....#..#...", "#.##..#..###.", "#..#..#..#...", ".###.###.#...")
     val CLOCK = arrayOf("..#####..", ".#..#..#.", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#.", "..#####..")
     val SMILE = arrayOf("..#####..", ".#.....#.", "#..#.#..#", "#.......#", "#.#...#.#", "#..###..#", ".#.....#.", "..#####..")
+    val ARROW_LEFT = arrayOf("...#", "..##", ".###", "####", ".###", "..##", "...#")
+    val ARROW_RIGHT = arrayOf("#...", "##..", "###.", "####", "###.", "##..", "#...")
+    val ARROW_UP = arrayOf("...#...", "..###..", ".#####.", "#######")
+    val ARROW_DOWN = arrayOf("#######", ".#####.", "..###..", "...#...")
+    val EDIT = arrayOf("...###...", "....#....", "....#....", "....#....", "....#....", "....#....", "....#....", "....#....", "...###...")
+    val PIN = arrayOf(".#####.", ".#####.", "..###..", "#######", "...#...", "...#...", "...#...")
     val MIC = arrayOf("...###...", "..#####..", "..#####..", "..#####..", "#.#####.#", "#..###..#", ".#.....#.", "..#####..", "....#....")
     val CLIPBOARD = arrayOf("..##.##..", "####.####", "#.......#", "#.#####.#", "#.......#", "#.####..#", "#.......#", "#.#####.#", "#########")
     val HIDE = arrayOf("#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", "....#....")
@@ -367,6 +387,14 @@ class Typist(private val host: KeyHost) {
     var undoChip = true
     /** Offer an emoji for everyday words ("pizza" -> 🍕) in the strip's right-hand cell. */
     var emojiSuggest = true
+    /** Text shortcuts, by the lower case of what you type: "omw" -> "On my way!". */
+    var shortcuts: Map<String, String> = emptyMap()
+
+    /** What [typed] expands to, capitalised to match when it starts a sentence. */
+    private fun shortcutFor(typed: String): String? {
+        val s = shortcuts[typed.lowercase()] ?: return null
+        return if (typed[0].isUpperCase() && s[0].isLowerCase()) s.replaceFirstChar { it.uppercase() } else s
+    }
     /** True while the strip has something better to show between words (a fresh copy to paste). */
     var stripBusy: () -> Boolean = { false }
     /** The word just finished, for learning which words you put together. Null after punctuation. */
@@ -504,7 +532,7 @@ class Typist(private val host: KeyHost) {
         smartSpace = t == " " && hadWord
         if (shift == Shift.ONCE) shift = Shift.OFF
         // A space in the symbols page drops back to letters, like most keyboards.
-        if (t == " " && mode != KeyLayouts.Mode.LETTERS && mode != KeyLayouts.Mode.NUMBERS) mode = KeyLayouts.Mode.LETTERS
+        if (t == " " && (mode == KeyLayouts.Mode.SYMBOLS || mode == KeyLayouts.Mode.SYMBOLS2)) mode = KeyLayouts.Mode.LETTERS
         recap()
         refreshBar()
     }
@@ -518,11 +546,13 @@ class Typist(private val host: KeyHost) {
         if (word.isEmpty()) return null
         val typed = word.toString()
         val fromSwipe = swipeAlts.isNotEmpty()
-        val final = if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed, prevWord()) ?: typed else typed
+        // A shortcut beats a spelling fix, and works with autocorrect off.
+        val sc = if (autocorrect && !fromSwipe) shortcutFor(typed) else null
+        val final = sc ?: if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed, prevWord()) ?: typed else typed
         // With this word in, a second look at the one before: "I cam here" -> "I can here".
         val last = lastWord
         val was = lastTyped
-        val second = if (autocorrect && correct && last != null && was != null) {
+        val second = if (sc == null && autocorrect && correct && last != null && was != null) {
             // The word being finished is still in the box as composing text: look past it.
             val raw = textBefore(typed.length + last.length + 1 + 64)
             val before = if (raw != null && raw.endsWith(typed)) raw.dropLast(typed.length) else raw
@@ -545,10 +575,10 @@ class Typist(private val host: KeyHost) {
         word.clear()
         swipeAlts = emptyList()
         if (final == typed && learning && !fromSwipe && words?.learn(typed) == true) onLearned?.invoke()
-        // A run-together pair goes in as two words.
-        final.split(' ').forEach { followed(it) }
+        // A run-together pair goes in as two words. A shortcut's text teaches nothing.
+        if (sc != null) lastWord = null else final.split(' ').forEach { followed(it) }
         // What you typed for it, for a second look once the next word is in. Not for swipes or splits.
-        lastTyped = if (!fromSwipe && !final.contains(' ')) typed else null
+        lastTyped = if (sc == null && !fromSwipe && !final.contains(' ')) typed else null
         return when {
             second != null -> "$last $typed" to "$second $final"
             final != typed -> typed to final
@@ -843,7 +873,7 @@ class Typist(private val host: KeyHost) {
         }
         val typed = word.toString()
         val prev = prevWord()
-        val fix = if (correct) w.autocorrect(typed, prev) else null
+        val fix = shortcutFor(typed) ?: if (correct) w.autocorrect(typed, prev) else null
         val list = ArrayList<String>()
         if (fix != null) { list += fix; list += typed }
         else if (w.known(typed)) list += typed
@@ -942,9 +972,91 @@ class Typist(private val host: KeyHost) {
         refreshBar()
     }
 
-    private fun key(ic: InputConnection, code: Int) {
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    private fun key(ic: InputConnection, code: Int, meta: Int = 0) {
+        val t = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta))
+    }
+
+    // The editing page. While selecting, one end of the selection stays put and the other moves.
+    private var selAnchor = -1
+    private var selMoving = -1
+
+    fun endSelect() {
+        selAnchor = -1
+        selMoving = -1
+    }
+
+    /** One key on the editing page. [select] stretches the selection instead of moving the cursor. */
+    fun edit(id: String, select: Boolean) {
+        val ic = host.connection() ?: return
+        if (word.isNotEmpty()) finishWord(autocorrect = false)
+        lastWord = null
+        lastTyped = null
+        phantomSpace = false
+        smartSpace = false
+        undo = null
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        when (id) {
+            "all" -> ic.performContextMenuAction(android.R.id.selectAll)
+            "copy" -> ic.performContextMenuAction(android.R.id.copy)
+            "cut" -> ic.performContextMenuAction(android.R.id.cut)
+            "paste" -> ic.performContextMenuAction(android.R.id.paste)
+            // Up, down and line ends follow the lines as the box wraps them, so plain moves there are
+            // arrow keys; the rest (and anything while selecting) is worked out from the text.
+            else -> if ((!select && id in setOf("up", "down", "home", "end")) || !moveByText(ic, id, select)) {
+                val shiftOn = if (select) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+                when (id) {
+                    "left" -> key(ic, KeyEvent.KEYCODE_DPAD_LEFT, shiftOn)
+                    "right" -> key(ic, KeyEvent.KEYCODE_DPAD_RIGHT, shiftOn)
+                    "up" -> key(ic, KeyEvent.KEYCODE_DPAD_UP, shiftOn)
+                    "down" -> key(ic, KeyEvent.KEYCODE_DPAD_DOWN, shiftOn)
+                    "home" -> key(ic, KeyEvent.KEYCODE_MOVE_HOME, shiftOn)
+                    "end" -> key(ic, KeyEvent.KEYCODE_MOVE_END, shiftOn)
+                    "top" -> key(ic, KeyEvent.KEYCODE_MOVE_HOME, shiftOn or ctrl)
+                    "bottom" -> key(ic, KeyEvent.KEYCODE_MOVE_END, shiftOn or ctrl)
+                }
+            }
+        }
+        if (id == "copy" || id == "cut" || id == "paste") endSelect()
+        recap()
+        refreshBar()
+    }
+
+    /** Move the cursor (or the moving end of the selection) by reading the box's text. */
+    private fun moveByText(ic: InputConnection, id: String, select: Boolean): Boolean {
+        val et = try { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) } catch (e: Exception) { null } ?: return false
+        val text = et.text?.toString() ?: return false
+        val off = et.startOffset
+        val a = minOf(et.selectionStart, et.selectionEnd)
+        val b = maxOf(et.selectionStart, et.selectionEnd)
+        if (a < 0) return false
+        // Picked up where we left off, unless the selection changed some other way.
+        if (!(selAnchor >= 0 && minOf(selAnchor, selMoving) == a && maxOf(selAnchor, selMoving) == b)) { selAnchor = a; selMoving = b }
+        fun lineStart(i: Int) = text.lastIndexOf('\n', i - 1) + 1
+        fun lineEnd(i: Int) = text.indexOf('\n', i).let { if (it < 0) text.length else it }
+        val m = selMoving
+        val to = when (id) {
+            "left" -> if (m >= 2 && Character.isLowSurrogate(text[m - 1])) m - 2 else m - 1
+            "right" -> if (m + 1 < text.length && Character.isHighSurrogate(text[m])) m + 2 else m + 1
+            "home" -> lineStart(m)
+            "end" -> lineEnd(m)
+            "top" -> 0
+            "bottom" -> text.length
+            "up" -> {
+                val ls = lineStart(m)
+                if (ls == 0) 0 else minOf(lineStart(ls - 1) + (m - ls), ls - 1)
+            }
+            "down" -> {
+                val le = lineEnd(m)
+                if (le >= text.length) text.length else minOf(le + 1 + (m - lineStart(m)), lineEnd(le + 1))
+            }
+            else -> m
+        }.coerceIn(0, text.length)
+        selMoving = to
+        if (!select) selAnchor = to
+        ic.setSelection(off + minOf(selAnchor, to), off + maxOf(selAnchor, to))
+        return true
     }
 }
 
@@ -1054,6 +1166,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         private const val HOLD_MS = 380L
         private const val REPEAT_START_MS = 400L
         private const val REPEAT_MS = 50L
+        private const val TOOL_CELLS = 7f
+        private val ARROWS = setOf("left", "right", "up", "down")
     }
 
     /** While you type a GIF search, the keys type into the search box, not the app. */
@@ -1089,8 +1203,18 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private var splitRepeat = true
     private var clipboard = true
     private var pixelEmoji = true
-    /** The emoji tab showing, and how far down its grid (or the clipboard list) is scrolled. */
+    /** The emoji tab showing (-1: search results), and how far down its grid (or the clipboard list) is scrolled. */
     internal var emojiTab = 1
+    /** Emoji search: what's being searched for (GIFs or emoji), and the results. */
+    private var searchFor = "gif"
+    internal var emojiHits: List<String> = emptyList()
+    private var emojiQuery = ""
+    private var liveFor: String? = null
+    private var live: List<String> = emptyList()
+    private var liveLeft = 0f
+    private var liveCell = 1f
+    /** The editing page's SELECT key: arrows stretch the selection while it's on. */
+    internal var editSelect = false
     private var scroll = 0f
     private var recent: List<String> = emptyList()
 
@@ -1124,6 +1248,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             }
         }.apply { isDaemon = true }.start()
         Clips.onChange = { post { typist.refreshBar(); invalidate() } }
+        Clips.setPins(Prefs(context).kbPinnedClips)
+        Clips.onPinsChanged = { Prefs(context).kbPinnedClips = it }
         typist.stripBusy = { clipboard && Clips.fresh() != null }
         typist.onLearned = {
             val list = typist.words
@@ -1149,6 +1275,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         typist.predict = p.kbPredict
         typist.undoChip = p.kbUndoChip
         typist.emojiSuggest = p.kbEmojiSuggest
+        typist.shortcuts = p.kbShortcuts.mapKeys { it.key.lowercase() }
         learnAim = p.kbTouchLearn
         // Reload unless there are taps not saved yet (saved each time the keyboard goes away).
         if (!aim.changed) aim = KeyAim.fromJson(if (learnAim) p.kbAim else "")
@@ -1452,12 +1579,13 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     }
 
     /** On the emoji, GIF and clipboard pages the strip always shows its tools. */
-    private fun toolsMode() = typist.mode == KeyLayouts.Mode.EMOJI || typist.mode == KeyLayouts.Mode.CLIPS || typist.mode == KeyLayouts.Mode.GIFS
+    private fun toolsMode() = typist.mode == KeyLayouts.Mode.EMOJI || typist.mode == KeyLayouts.Mode.CLIPS || typist.mode == KeyLayouts.Mode.GIFS ||
+        typist.mode == KeyLayouts.Mode.EDIT
 
     /** Between words the strip offers emoji, your latest copy, and the clipboard. */
     private fun drawTools(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
-        // Six cells: emoji, GIFs, the latest copy (two cells wide), voice, the clipboard.
-        val cell = r.width() / 6f
+        // Seven cells: emoji, GIFs, the latest copy (two cells wide), voice, editing, the clipboard.
+        val cell = r.width() / TOOL_CELLS
         val s = maxOf(1, (rowHeight() * 0.3f / 9).toInt())
         fun icon(slot: Int, sprite: Array<String>, on: Boolean) {
             val cx = r.left + cell * slot + cell / 2
@@ -1470,7 +1598,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         icon(0, KeyLayouts.SMILE, typist.mode == KeyLayouts.Mode.EMOJI)
         icon(1, KeyLayouts.GIF, typist.mode == KeyLayouts.Mode.GIFS)
         if (voiceKey) icon(4, KeyLayouts.MIC, false)
-        if (clipboard) icon(5, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
+        icon(5, KeyLayouts.EDIT, typist.mode == KeyLayouts.Mode.EDIT)
+        if (clipboard) icon(6, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
         val fresh = if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh() else null
         if (fresh != null) {
             // The latest copy as a chip: tap it to paste.
@@ -1485,8 +1614,30 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         }
     }
 
-    /** While searching GIFs, the strip is the search box. */
+    /** Emoji that match the search so far, for the strip (your recent ones before you type). */
+    private fun liveHits(q: String): List<String> {
+        if (q != liveFor) {
+            liveFor = q
+            live = if (q.isBlank()) recent.take(16) else Emoji.search(Emoji.names(context), q, 24)
+        }
+        return live
+    }
+
+    /** While searching GIFs or emoji, the strip is the search box. Emoji matches show beside it as you type. */
     private fun drawSearchLine(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
+        val forEmoji = searchFor == "emoji"
+        val full = r
+        val r = if (forEmoji) RectF(full.left, full.top, full.left + full.width() * 0.42f, full.bottom) else full
+        if (forEmoji) {
+            liveLeft = r.right
+            liveCell = full.height() * 1.15f
+            var x = liveLeft + liveCell / 2
+            for (e in liveHits(searchText())) {
+                if (x + liveCell / 2 > full.right) break
+                drawEmoji(canvas, e, x, full.centerY(), full.height() * 0.7f)
+                x += liveCell
+            }
+        }
         cut(canvas, r.left + b * 2, r.top + b * 2, r.right - b * 2, r.bottom - b * 2, pal.key)
         val s = maxOf(1, (rowHeight() * 0.26f / 9).toInt())
         sprite(canvas, KeyLayouts.SEARCH, r.left + rowHeight() * 0.45f, r.centerY(), s, withAlpha(pal.text, 170))
@@ -1498,7 +1649,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         while (shown.isNotEmpty() && text.measureText(shown) > r.width() - rowHeight() * 1.3f) shown = shown.drop(1)
         if (q.isEmpty()) {
             text.color = withAlpha(pal.text, 130)
-            canvas.drawText(gifProvider.placeholder, x + b * 3, r.centerY() + text.textSize * 0.36f, text)
+            canvas.drawText(if (forEmoji) "Search emoji" else gifProvider.placeholder, x + b * 3, r.centerY() + text.textSize * 0.36f, text)
         } else {
             text.color = pal.text
             canvas.drawText(shown, x, r.centerY() + text.textSize * 0.36f, text)
@@ -1513,7 +1664,11 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private val crisp = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     private val emojiPaint = Paint().apply { isAntiAlias = true; textAlign = Paint.Align.CENTER }
 
-    private fun emojiList(): List<String> = if (emojiTab == 0) recent else Emoji.CATEGORIES.getOrElse(emojiTab) { Emoji.CATEGORIES[1] }.list
+    private fun emojiList(): List<String> = when (emojiTab) {
+        -1 -> emojiHits
+        0 -> recent
+        else -> Emoji.CATEGORIES.getOrElse(emojiTab) { Emoji.CATEGORIES[1] }.list
+    }
 
     private fun drawEmoji(canvas: Canvas, e: String, cx: Float, cy: Float, size: Float) {
         if (pixelEmoji) {
@@ -1552,7 +1707,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private fun drawEmojiGrid(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
         val list = emojiList()
         if (list.isEmpty()) {
-            note(canvas, r, pal, "Emoji you use show up here.")
+            note(canvas, r, pal, if (emojiTab == -1) "No emoji found for \u201C$emojiQuery\u201D." else "Emoji you use show up here.")
             return
         }
         val (cols, cellW, cellH) = gridCells(r)
@@ -1585,13 +1740,18 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             if (t > r.bottom) break
             if (t + h < r.top) continue
             cut(canvas, r.left + b * 3, t + b * 2, r.right - b * 3, t + h - b * 2, pal.key)
+            val pinned = Clips.pinned(c)
+            if (pinned) sprite(canvas, KeyLayouts.PIN, r.right - b * 3 - h * 0.4f, t + h / 2, maxOf(1, (rowHeight() * 0.34f / 7).toInt()), pal.enter)
             var label = Clips.preview(c, 80)
-            val room = r.width() - b * 16
+            val room = r.width() - b * 16 - (if (pinned) h * 0.7f else 0f)
             while (text.measureText(label) > room && label.length > 2) label = label.dropLast(2) + "\u2026"
             text.color = if (c.used) withAlpha(pal.text, 170) else pal.text
             canvas.drawText(label, r.left + b * 8, t + h / 2 + text.textSize * 0.36f, text)
         }
         text.textAlign = Paint.Align.CENTER
+        // A hint under the list while there's room and nothing's pinned yet.
+        val after = r.top + clips.size * h - scroll
+        if (clips.none { Clips.pinned(it) } && after + h <= r.bottom) note(canvas, RectF(r.left, after, r.right, after + h), pal, "Hold a clip to pin it.")
         canvas.restore()
         drawScrollbar(canvas, r, pal)
     }
@@ -1645,6 +1805,34 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.EMOJI_GRID -> { drawEmojiGrid(canvas, r, pal); return }
             KeyKind.CLIP_LIST -> { drawClips(canvas, r, pal); return }
             KeyKind.GIF_GRID -> { drawGifs(canvas, r, pal); return }
+            KeyKind.EMOJI_SEARCH -> {
+                if (emojiTab == -1) {
+                    paint.color = withAlpha(pal.enter, 80)
+                    canvas.drawRect(r.left + b, r.top + b, r.right - b, r.bottom - b, paint)
+                }
+                sprite(canvas, KeyLayouts.SEARCH, r.centerX(), r.centerY(), maxOf(1, (rowHeight() * 0.3f / 9).toInt()), ink)
+                return
+            }
+            KeyKind.EDIT -> {
+                if (k.text == "select" && editSelect) {
+                    paint.color = withAlpha(pal.enter, 110)
+                    canvas.drawRect(r.left + b * 2, r.top + b * 2, r.right - b * 2, r.bottom - b * 2, paint)
+                }
+                val arrow = when (k.text) {
+                    "left" -> KeyLayouts.ARROW_LEFT
+                    "right" -> KeyLayouts.ARROW_RIGHT
+                    "up" -> KeyLayouts.ARROW_UP
+                    "down" -> KeyLayouts.ARROW_DOWN
+                    else -> null
+                }
+                if (arrow != null) { sprite(canvas, arrow, r.centerX(), r.centerY(), maxOf(1, (rowHeight() * 0.42f / 7).toInt()), ink); return }
+                text.textSize = rowHeight() * 0.24f
+                text.color = ink
+                var label = k.alts
+                while (text.measureText(label) > r.width() - b * 4 && label.length > 2) label = label.dropLast(2) + "\u2026"
+                canvas.drawText(label, r.centerX(), r.centerY() + text.textSize * 0.36f, text)
+                return
+            }
             KeyKind.EMOJI_TAB -> {
                 val i = k.text.toInt()
                 if (i == emojiTab) {
@@ -1764,9 +1952,21 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         }
     }
 
+    /** Holding an arrow on the editing page keeps it going. */
+    private val editRepeat = object : Runnable {
+        override fun run() {
+            val p = press ?: return
+            typist.edit(p.placed.key.text, editSelect)
+            feedback(KeyKind.NONE)
+            invalidate()
+            postDelayed(this, 70L)
+        }
+    }
+
     private fun cancelTimers() {
         removeCallbacks(holdTimer)
         removeCallbacks(repeatTimer)
+        removeCallbacks(editRepeat)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -1812,6 +2012,11 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 postDelayed(holdTimer, HOLD_MS)
             }
             KeyKind.SPACE -> postDelayed(holdTimer, HOLD_MS + 200)
+            KeyKind.CLIP_LIST -> postDelayed(holdTimer, HOLD_MS + 100)
+            KeyKind.EDIT -> if (p.key.text in ARROWS) {
+                typist.edit(p.key.text, editSelect)
+                postDelayed(editRepeat, REPEAT_START_MS)
+            }
             else -> {}
         }
         invalidate()
@@ -1821,7 +2026,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val k = p.placed.key
         if (k.kind == KeyKind.EMOJI_GRID || k.kind == KeyKind.CLIP_LIST || k.kind == KeyKind.GIF_GRID) {
             // Drag the grid or list up and down; anchorX holds where the scroll started.
-            if (!p.dragging && abs(y - p.downY) > rowHeight() * 0.2f) p.dragging = true
+            if (!p.dragging && abs(y - p.downY) > rowHeight() * 0.2f) { p.dragging = true; removeCallbacks(holdTimer) }
             if (p.dragging) {
                 scroll = (p.anchorX - (y - p.downY)).coerceIn(0f, maxScroll(p.placed.draw))
                 invalidate()
@@ -1895,6 +2100,15 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val p = press ?: return
         val k = p.placed.key
         when {
+            k.kind == KeyKind.CLIP_LIST && !p.dragging -> {
+                // Hold a clip to pin it (or unpin it).
+                p.held = true
+                val i = ((p.downY - p.placed.draw.top + scroll) / clipRowH()).toInt()
+                val c = Clips.all().getOrNull(i) ?: return
+                if (Clips.togglePin(c)) feedback(KeyKind.CHAR)
+                else Pixel.say(context, "Hidden copies, like passwords, can't be pinned.")
+                invalidate()
+            }
             k.kind == KeyKind.SPACE && !p.dragging -> {
                 p.held = true
                 host.pickKeyboard()
@@ -1937,7 +2151,24 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.ENTER -> if (searching) endSearch(true) else typist.enter()
             KeyKind.SYM -> { typist.mode = KeyLayouts.Mode.SYMBOLS; requestLayout() }
             KeyKind.SYM2 -> { typist.mode = KeyLayouts.Mode.SYMBOLS2; requestLayout() }
-            KeyKind.ABC -> { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
+            KeyKind.ABC -> {
+                typist.mode = KeyLayouts.Mode.LETTERS
+                editSelect = false
+                typist.endSelect()
+                typist.recap()
+                typist.refreshBar()
+                requestLayout()
+            }
+            KeyKind.EMOJI_SEARCH -> beginSearch("emoji")
+            KeyKind.EDIT -> when (k.text) {
+                in ARROWS -> {} // done as the finger went down
+                "select" -> { editSelect = !editSelect; if (!editSelect) typist.endSelect() }
+                else -> {
+                    typist.edit(k.text, editSelect)
+                    if (k.text == "copy" || k.text == "cut" || k.text == "paste") editSelect = false
+                    if (k.text == "copy") Pixel.say(context, "Copied.")
+                }
+            }
             KeyKind.GLOBE -> host.nextKeyboard()
             KeyKind.SIDE -> switchOneHand(if (oneHand == "left") "right" else "left")
             KeyKind.FULL -> switchOneHand("off")
@@ -1946,8 +2177,11 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.SUGGEST -> {
                 val slot = ((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 3f)).toInt().coerceIn(0, 2)
                 val words = typist.bar
-                if (searching) endSearch(false)
-                else if (words.isEmpty() || toolsMode()) tool(((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 6f)).toInt().coerceIn(0, 5))
+                if (searching && searchFor == "emoji" && p.downX >= liveLeft) {
+                    live.getOrNull(((p.downX - liveLeft) / liveCell).toInt())?.let { useEmoji(it, intoApp = true) }
+                }
+                else if (searching) endSearch(false)
+                else if (words.isEmpty() || toolsMode()) tool(((p.downX - p.placed.hit.left) / (p.placed.hit.width() / TOOL_CELLS)).toInt().coerceIn(0, TOOL_CELLS.toInt() - 1))
                 else {
                     val i = if (words.size == 1) (if (slot == 1) 0 else -1) else slot
                     if (i in words.indices) typist.pick(i)
@@ -1971,16 +2205,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 val (cols, cellW, cellH) = gridCells(r)
                 val col = ((p.downX - r.left) / cellW).toInt()
                 val i = ((p.downY - r.top + scroll) / cellH).toInt() * cols + col
-                emojiList().getOrNull(i)?.takeIf { col in 0 until cols }?.let { e ->
-                    typist.insert(e)
-                    feedback(KeyKind.CHAR)
-                    if (!typist.incognito) {
-                        recent = Emoji.used(recent, e)
-                        Prefs(context).kbEmojiRecent = recent
-                    }
-                }
+                emojiList().getOrNull(i)?.takeIf { col in 0 until cols }?.let { useEmoji(it, intoApp = false) }
             }
-            KeyKind.CLIP_LIST -> if (!p.dragging) {
+            KeyKind.CLIP_LIST -> if (!p.dragging && !p.held) {
                 val i = ((p.downY - p.placed.draw.top + scroll) / clipRowH()).toInt()
                 Clips.all().getOrNull(i)?.let { paste(it) }
             }
@@ -1992,6 +2219,16 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             puffs += Puff(p.placed.draw.centerX(), p.placed.draw.bottom - b * 3, SystemClock.uptimeMillis())
         }
         invalidate()
+    }
+
+    /** Put an emoji in. From the search strip it goes straight to the app, past the search box. */
+    private fun useEmoji(e: String, intoApp: Boolean) {
+        if (intoApp) host.connection()?.commitText(e, 1) else typist.insert(e)
+        feedback(KeyKind.CHAR)
+        if (!typist.incognito) {
+            recent = Emoji.used(recent, e)
+            Prefs(context).kbEmojiRecent = recent
+        }
     }
 
     private fun openEmoji() {
@@ -2008,7 +2245,16 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (typist.mode == KeyLayouts.Mode.CLIPS) { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
     }
 
-    /** The strip between words: emoji, GIFs, the latest copy, the clipboard. Tapping an open one closes it. */
+    private fun openEdit() {
+        typist.finishWord(autocorrect = false)
+        typist.mode = KeyLayouts.Mode.EDIT
+        editSelect = false
+        typist.endSelect()
+        typist.refreshBar()
+        requestLayout()
+    }
+
+    /** The strip between words: emoji, GIFs, the latest copy, voice, editing, the clipboard. Tapping an open one closes it. */
     private fun tool(slot: Int) {
         val back = { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); typist.refreshBar(); requestLayout() }
         when (slot) {
@@ -2016,7 +2262,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             1 -> if (typist.mode == KeyLayouts.Mode.GIFS) back() else openGifs()
             2, 3 -> if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh()?.let { paste(it) }
             4 -> if (voiceKey && !host.voice()) Pixel.say(context, "No voice typing is turned on. Add Google voice typing (or another) in Android's keyboard settings.")
-            5 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
+            5 -> if (typist.mode == KeyLayouts.Mode.EDIT) back() else openEdit()
+            6 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
                 else if (typist.mode == KeyLayouts.Mode.CLIPS) back()
                 else { typist.mode = KeyLayouts.Mode.CLIPS; scroll = 0f; requestLayout() }
         }
@@ -2086,8 +2333,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         }
     }
 
-    private fun beginSearch() {
-        if (gifKey.isEmpty()) { host.openSettings(); return }
+    private fun beginSearch(kind: String = "gif") {
+        if (kind == "gif" && gifKey.isEmpty()) { host.openSettings(); return }
+        searchFor = kind
+        liveFor = null
         searching = true
         searchBox.editable?.clear()
         typist.start(EditorInfo().apply {
@@ -2102,10 +2351,18 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val q = searchText()
         searching = false
         typist.start(realEditor)
-        typist.mode = KeyLayouts.Mode.GIFS
+        if (searchFor == "emoji") {
+            typist.mode = KeyLayouts.Mode.EMOJI
+            if (run && q.isNotBlank()) {
+                emojiQuery = q.trim()
+                emojiHits = Emoji.search(Emoji.names(context), q)
+                emojiTab = -1
+                scroll = 0f
+            }
+        } else typist.mode = KeyLayouts.Mode.GIFS
         builtFor = ""
         requestLayout()
-        if (run) loadGifs(q)
+        if (run && searchFor == "gif") loadGifs(q)
     }
 
     private fun gifCells(r: RectF): Triple<Int, Float, Float> {

@@ -8,7 +8,7 @@ import org.json.JSONObject
 class Prefs(context: Context) {
     companion object {
         const val PRIVATE_FILE = "keyboardPrivate"
-        val PRIVATE_KEYS = listOf("kbLearned", "kbPairs", "kbGifKey", "kbKlipyKey", "kbKlipyCustomer", "kbAim")
+        val PRIVATE_KEYS = listOf("kbLearned", "kbPairs", "kbGifKey", "kbKlipyKey", "kbKlipyCustomer", "kbAim", "kbShortcuts", "kbPinnedClips")
     }
 
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -303,6 +303,47 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("kbUndoChip", true)
         set(v) = sp.edit().putBoolean("kbUndoChip", v).apply()
     /** Where your thumbs land on each key (see KeyAim). Phone only, out of backups. */
+    /** Text shortcuts: a word you type ("omw") and what it becomes ("On my way!"). Phone only, no backups. */
+    var kbShortcuts: Map<String, String>
+        get() = try {
+            val o = org.json.JSONObject(mine.getString("kbShortcuts", "{}")!!)
+            o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        set(v) = mine.edit().putString("kbShortcuts", org.json.JSONObject(v as Map<*, *>).toString()).apply()
+    /** Clips you pinned on the clipboard page, kept until you unpin them. Phone only, no backups. */
+    var kbPinnedClips: List<String>
+        get() = try {
+            val a = org.json.JSONArray(mine.getString("kbPinnedClips", "[]")!!)
+            (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        set(v) = mine.edit().putString("kbPinnedClips", org.json.JSONArray(v).toString()).apply()
+    /** Names from your contacts count as words, so they're never "fixed". Needs contacts permission. */
+    var kbContacts: Boolean
+        get() = sp.getBoolean("kbContacts", false)
+        set(v) = sp.edit().putBoolean("kbContacts", v).apply()
+    /** A second language typed alongside English: "" for none, or "es". */
+    var kbSecondLang: String
+        get() = sp.getString("kbSecondLang", "") ?: ""
+        set(v) = sp.edit().putString("kbSecondLang", v).apply()
+    /** Where the floating keyboard sits, as fractions of the screen. */
+    var kbFloatX: Float
+        get() = sp.getFloat("kbFloatX", 0.5f)
+        set(v) = sp.edit().putFloat("kbFloatX", v).apply()
+    var kbFloatY: Float
+        get() = sp.getFloat("kbFloatY", 0.6f)
+        set(v) = sp.edit().putFloat("kbFloatY", v).apply()
+    /** Apps known to need it (password managers, terminals) get a plainer keyboard. */
+    var kbSmartApps: Boolean
+        get() = sp.getBoolean("kbSmartApps", true)
+        set(v) = sp.edit().putBoolean("kbSmartApps", v).apply()
+    /** Buzz lighter while you type fast, so quick typing doesn't feel like a rattle. */
+    var kbSoftFast: Boolean
+        get() = sp.getBoolean("kbSoftFast", true)
+        set(v) = sp.edit().putBoolean("kbSoftFast", v).apply()
     var kbAim: String
         get() = mine.getString("kbAim", "") ?: ""
         set(v) = mine.edit().putString("kbAim", v).apply()
@@ -616,6 +657,10 @@ class Prefs(context: Context) {
         .put("kbOneHand", kbOneHand)
         .put("kbNumberRow", kbNumberRow)
         .put("kbVoiceKey", kbVoiceKey)
+        .put("kbContacts", kbContacts)
+        .put("kbSecondLang", kbSecondLang)
+        .put("kbSmartApps", kbSmartApps)
+        .put("kbSoftFast", kbSoftFast)
         .put("kbEmojiSuggest", kbEmojiSuggest)
         .put("kbTouchLearn", kbTouchLearn)
         .put("kbGifProvider", kbGifProvider)
@@ -703,6 +748,10 @@ class Prefs(context: Context) {
         kbOneHand = o.optString("kbOneHand", kbOneHand)
         kbNumberRow = o.optBoolean("kbNumberRow", kbNumberRow)
         kbVoiceKey = o.optBoolean("kbVoiceKey", kbVoiceKey)
+        kbContacts = o.optBoolean("kbContacts", kbContacts)
+        kbSecondLang = o.optString("kbSecondLang", kbSecondLang)
+        kbSmartApps = o.optBoolean("kbSmartApps", kbSmartApps)
+        kbSoftFast = o.optBoolean("kbSoftFast", kbSoftFast)
         kbEmojiSuggest = o.optBoolean("kbEmojiSuggest", kbEmojiSuggest)
         kbTouchLearn = o.optBoolean("kbTouchLearn", kbTouchLearn)
         kbGifProvider = o.optString("kbGifProvider", kbGifProvider)
