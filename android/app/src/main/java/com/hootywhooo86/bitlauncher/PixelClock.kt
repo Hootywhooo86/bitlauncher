@@ -55,6 +55,11 @@ class PixelClockView(context: Context, private val blink: Boolean) : View(contex
     var onTick: (() -> Unit)? = null
 
     private val ink = Paint().apply { color = Pixel.INK }
+
+    /** The digits' colour (white unless something dimmer is wanted, like the always-on screen). */
+    var digitColor: Int
+        get() = ink.color
+        set(v) { ink.color = v; invalidate() }
     private val shadow = Paint().apply { color = Pixel.SHADOW }
     private val colon = Paint()
     private var digits = intArrayOf(-1, -1, -1, -1)

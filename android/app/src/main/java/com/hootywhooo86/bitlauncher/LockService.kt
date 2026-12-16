@@ -218,10 +218,52 @@ class LockOverlay(private val service: LockService) : LockHost {
     /** Plugged in, with "stay on while charging" chosen. */
     private fun keepAwake() = Prefs(service).lockAwakeCharging && plugged()
 
+    /** The screen is off (or dimmed to always-on): what's drawn instead of the lock screen. */
+    private var aod: android.view.View? = null
+
+    /** Whether the overlay is in its screen-off state right now. */
+    var asleep = false
+        private set
+    private var sleepShown = "awake"
+
+    /**
+     * The screen went off. The overlay stays up so it's there the instant the phone wakes, but
+     * while the screen is off it must not keep the lock screen lit: on a Pixel with the always-on
+     * display, a window drawn now shows on the dimmed screen, notifications and all. So it either
+     * turns see-through (the screen looks off, or shows Android's own always-on display if that's
+     * on), or, with Pixel always-on chosen, becomes a black-and-white clock that's mostly black.
+     */
+    fun sleepState(off: Boolean) {
+        val p = params ?: return
+        val f = frame ?: return
+        val want = if (!off) "awake" else if (Prefs(service).lockAod == "pixel") "pixel" else "clear"
+        if (want == sleepShown) return
+        sleepShown = want
+        asleep = off
+        aod?.let { f.removeView(it) }
+        aod = null
+        val touch = android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        if (off) {
+            main.removeCallbacks(sleep)
+            if (Prefs(service).lockAod == "pixel") {
+                p.alpha = 1f
+                aod = AlwaysOnView(service).also { f.addView(it, android.widget.FrameLayout.LayoutParams(-1, -1)) }
+            } else {
+                p.alpha = 0f
+            }
+            p.flags = p.flags or touch
+        } else {
+            p.alpha = 1f
+            p.flags = p.flags and touch.inv()
+        }
+        try { wm.updateViewLayout(f, p) } catch (e: Exception) {}
+    }
+
     /** The screen came on, was touched, or the charger changed: start the quiet countdown again. */
     fun awake() {
         main.removeCallbacks(sleep)
         if (!showing) return
+        if (power.isInteractive) sleepState(false) else { sleepState(true); return }
         val p = params
         val f = frame
         if (p != null && f != null) {
@@ -242,6 +284,7 @@ class LockOverlay(private val service: LockService) : LockHost {
         frame?.let { f ->
             if (screen?.root?.parent === f) {
                 screen?.reshow()
+                aod?.bringToFront()
                 awake()
                 return
             }
@@ -297,6 +340,7 @@ class LockOverlay(private val service: LockService) : LockHost {
         val f = frame ?: return
         f.removeAllViews()
         f.addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+        aod?.let { f.addView(it, android.widget.FrameLayout.LayoutParams(-1, -1)) }
     }
 
     /** Put away by the lock screen itself: unlocked, or off to the PIN pad or camera. */
@@ -328,6 +372,9 @@ class LockOverlay(private val service: LockService) : LockHost {
             it.destroy()
         }
         screen = null
+        aod = null
+        asleep = false
+        sleepShown = "awake"
         val f = frame ?: return
         frame = null
         try {
@@ -413,5 +460,50 @@ object LockFixes {
         val opened = sp(c).getLong("opened", 0L)
         return if (opened >= asked) "Last unlock: swiping up went straight to your PIN pad."
         else "Last unlock: Android didn't let bitlauncher open the PIN pad directly, so Google's lock screen showed first. Turning bitlauncher off and on again in Accessibility usually fixes this."
+    }
+}
+
+
+/**
+ * The pixel always-on screen, like Google Maps' black-and-white screen while the phone is off:
+ * almost all black (an OLED's black pixels are off), a dim grey clock, the date, and how many
+ * notifications are waiting, never what they say. It drifts a little each minute so nothing
+ * burns into the screen.
+ */
+class AlwaysOnView(context: Context) : android.widget.FrameLayout(context) {
+    private val column = android.widget.LinearLayout(context).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        gravity = android.view.Gravity.CENTER_HORIZONTAL
+    }
+    val clock = PixelClockView(context, blink = false).apply { accent = DIM; digitColor = DIM }
+    private val date = Pixel.label(context, "", 10f, DIM).apply { gravity = android.view.Gravity.CENTER }
+    val waiting = Pixel.label(context, "", 9f, DIM).apply { gravity = android.view.Gravity.CENTER }
+    private val rnd = java.util.Random()
+
+    init {
+        setBackgroundColor(android.graphics.Color.BLACK)
+        column.addView(clock, android.widget.LinearLayout.LayoutParams(Pixel.dpi(context, 240), -2))
+        column.addView(date, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = Pixel.dpi(context, 12) })
+        column.addView(waiting, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = Pixel.dpi(context, 8) })
+        addView(column, LayoutParams(-2, -2, android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.TOP).apply {
+            topMargin = Pixel.dpi(context, 180)
+        })
+        clock.onTick = { refresh() }
+        refresh()
+    }
+
+    fun refresh() {
+        date.text = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()).format(java.util.Date()).uppercase()
+        val n = NotificationHub.snapshot().count(NotePrivacy::countable)
+        waiting.text = if (n > 0) "$n NEW" else ""
+        // Move a few pixels each minute, so the clock never sits in one place for hours.
+        val step = Pixel.dpi(context, 12)
+        column.translationX = ((rnd.nextInt(5) - 2) * step).toFloat()
+        column.translationY = ((rnd.nextInt(5) - 2) * step).toFloat()
+    }
+
+    companion object {
+        /** Grey, never colour: dim enough to sip battery and not light up a dark room. */
+        val DIM = 0xFF6E6E78.toInt()
     }
 }

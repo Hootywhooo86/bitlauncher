@@ -927,6 +927,12 @@ class SettingsActivity : Activity() {
             toggleRow("Stay on while charging", "Keep the pixel lock screen lit while plugged in, like a bedside clock. Off: it goes dark like any other time.", prefs.lockAwakeCharging) { v ->
                 changed { prefs.lockAwakeCharging = v }
             }
+            body.addView(Pixel.label(this, "WHILE THE SCREEN IS OFF", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
+            row(listOf(
+                choice("SCREEN OFF", prefs.lockAod != "pixel") { changed { prefs.lockAod = "off" } },
+                choice("PIXEL ALWAYS-ON", prefs.lockAod == "pixel") { changed { prefs.lockAod = "pixel" } },
+            ))
+            body.addView(note("Screen off: the pixel lock screen hides until you wake the phone. If Android's own always-on display is turned on (Settings → Display → Lock screen → Always show time and info), you'll see that instead. Pixel always-on: a dim black-and-white clock with the date and how many notifications are waiting, nothing more. It drifts a little each minute so nothing burns in."))
             body.addView(Pixel.label(this, "LOOK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 12), 0, Pixel.dpi(context, 6)) })
             for (look in LockLooks.ALL) {
                 body.addView(choice(look.name.uppercase(), prefs.lockStyle == look.key) { changed { prefs.lockStyle = look.key } }.full())

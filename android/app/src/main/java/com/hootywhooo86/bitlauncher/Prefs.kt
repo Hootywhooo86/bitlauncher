@@ -75,6 +75,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("lockTimeout", v).apply()
 
     /** Keep the pixel lock screen lit while the phone is plugged in, like a bedside clock. */
+    /** While the screen is off: "off" (dark, or Android's own always-on display) or "pixel" (a black-and-white pixel clock). */
+    var lockAod: String
+        get() = sp.getString("lockAod", "off") ?: "off"
+        set(v) = sp.edit().putString("lockAod", v).apply()
+
     var lockAwakeCharging: Boolean
         get() = sp.getBoolean("lockAwakeCharging", false)
         set(v) = sp.edit().putBoolean("lockAwakeCharging", v).apply()
@@ -638,6 +643,7 @@ class Prefs(context: Context) {
         .put("lockScreen", lockScreen)
         .put("lockTimeout", lockTimeout)
         .put("lockAwakeCharging", lockAwakeCharging)
+        .put("lockAod", lockAod)
         .put("lockDetail", lockDetail)
         .put("hidden", JSONArray(hidden.toList()))
         .put("theme", theme)
@@ -735,6 +741,7 @@ class Prefs(context: Context) {
         lockScreen = o.optBoolean("lockScreen", lockScreen)
         lockTimeout = o.optInt("lockTimeout", lockTimeout)
         lockAwakeCharging = o.optBoolean("lockAwakeCharging", lockAwakeCharging)
+        lockAod = o.optString("lockAod", lockAod)
         lockDetail = o.optInt("lockDetail", lockDetail)
         theme = o.optString("theme", theme)
         chargeStyle = o.optString("chargeStyle", chargeStyle)

@@ -455,3 +455,72 @@ class Release19Test {
         }
     }
 }
+
+/** Pressing the power button really turns the screen off: the lock screen doesn't stay lit. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+class ScreenOffTest {
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun window(service: LockService): View {
+        val wm = service.getSystemService(WindowManager::class.java)
+        return org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowWindowManagerImpl>(wm).views.single()
+    }
+
+    private fun find(v: View): AlwaysOnView? {
+        if (v is AlwaysOnView) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    @Test
+    fun screenOffHidesTheLockScreenUntilThePhoneWakes() {
+        val service = Robolectric.setupService(LockService::class.java)
+        service.connected()
+        val power = service.getSystemService(android.os.PowerManager::class.java)
+        Prefs(service).lockScreen = true
+        Prefs(service).lockAod = "off"
+        shadowOf(power).setIsInteractive(false)
+        service.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+        idle()
+        val lp = window(service).layoutParams as WindowManager.LayoutParams
+        assertEquals(0f, lp.alpha)
+        assertTrue(lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        // Woken: the pixel lock screen is there at once.
+        shadowOf(power).setIsInteractive(true)
+        service.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_ON))
+        idle()
+        val awake = window(service).layoutParams as WindowManager.LayoutParams
+        assertEquals(1f, awake.alpha)
+        assertEquals(0, awake.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    @Test
+    fun pixelAlwaysOnShowsOnlyADimClockAndACount() {
+        val service = Robolectric.setupService(LockService::class.java)
+        service.connected()
+        val power = service.getSystemService(android.os.PowerManager::class.java)
+        Prefs(service).lockScreen = true
+        Prefs(service).lockAod = "pixel"
+        shadowOf(power).setIsInteractive(false)
+        service.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+        idle()
+        val win = window(service)
+        assertEquals(1f, (win.layoutParams as WindowManager.LayoutParams).alpha)
+        val aod = find(win)
+        assertTrue(aod != null)
+        System.getenv("SHOT_DIR")?.let { dir ->
+            win.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2092, View.MeasureSpec.EXACTLY))
+            win.layout(0, 0, 1080, 2092)
+            val b = android.graphics.Bitmap.createBitmap(1080, 2092, android.graphics.Bitmap.Config.ARGB_8888)
+            win.draw(android.graphics.Canvas(b))
+            java.io.File(dir, "always_on.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        shadowOf(power).setIsInteractive(true)
+        service.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_ON))
+        idle()
+        assertTrue(find(window(service)) == null)
+        Prefs(service).lockAod = "off"
+    }
+}
