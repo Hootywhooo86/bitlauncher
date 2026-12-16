@@ -21,6 +21,11 @@ MODERN = """ok okay yeah yep nope hey hi hello thanks thx lol haha omg btw email
 phone online website internet app apps wifi google video videos photo photos selfie gonna wanna gotta
 kinda sorta tonight tomorrow weekend awesome cool hockey game games playoffs oilers app's
 widget widgets repo gif gifs autocorrect iPhone Bluetooth vs km kg lbs dialer offline resize fallback lookup lookups""".split()
+# Names with their own capitals, which SCOWL doesn't have: "nyc" -> "NYC", "ipad" -> "iPad".
+BRANDS = """NYC USA UK EU NASA FBI CIA CEO CFO HR PC TV DVD GPS USB HDMI PDF FAQ ASAP ATM
+DIY FYI NBA NFL NHL MLB UFC BBC CNN ESPN HBO PM SMS URL HTML API iOS iPad iPod iMac
+macOS iCloud AirPods YouTube TikTok Instagram Facebook WhatsApp LinkedIn PayPal eBay Netflix Spotify Snapchat Xbox PlayStation McDonald's Samsung Uber Lyft
+Venmo Reddit ChatGPT Gmail""".split()
 # Everyday "'s" contractions SCOWL files with possessives. Scored so "its" still beats "it's"
 # (both stay words), while "lets" and "hes" become "let's" and "he's".
 SHORT = {"it's": 16.0, "that's": 15.5, "what's": 15.0, "there's": 14.5, "let's": 14.5, "he's": 14.0,
@@ -66,6 +71,8 @@ def main(scowl, gut):
     for w in MODERN:
         out[w] = max(out.get(w, 0), 14.0)
     out["I"] = max(out.get("I", 0), 21.0)
+    for w in BRANDS:
+        out[w] = max(out.get(w, 0), 11.0)
     for w, v in SHORT.items():
         out[w] = max(out.get(w, 0), v)
 

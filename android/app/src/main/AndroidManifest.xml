@@ -19,7 +19,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Uninstall from the long-press menu. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- Only if you turn on contact search in Settings; asked for then, not before. -->
+    <!-- Only if you turn on contact search, or contact names for the keyboard, in Settings; asked for then, not before. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- The Today page's "Coming up" card, only once you tap Show my calendar. Read only. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />

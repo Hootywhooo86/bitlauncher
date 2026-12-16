@@ -261,3 +261,37 @@ object Clips {
         return if (one.length > max) one.take(max - 1) + "…" else one
     }
 }
+
+// ======================================================================= contacts
+
+/**
+ * Names from your contacts, so the keyboard treats them as words. Only when you switch it on
+ * and Android has given permission. Read fresh each time; never saved or sent anywhere.
+ */
+object Contacts {
+    fun allowed(context: Context): Boolean =
+        context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** Every first, middle and last name, each once. */
+    fun names(context: Context, max: Int = 5000): List<String> {
+        if (!allowed(context)) return emptyList()
+        val out = LinkedHashSet<String>()
+        try {
+            context.contentResolver.query(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY), null, null, null,
+            )?.use { c ->
+                while (c.moveToNext() && out.size < max) out += words(c.getString(0) ?: continue)
+            }
+        } catch (e: Exception) {
+            // Contacts not readable right now: no names, typing works as before.
+        }
+        return out.toList()
+    }
+
+    /** The name-like words in a contact's name: "Mary-Jo O'Neil (work)" -> Mary, Jo, O'Neil. */
+    fun words(name: String): List<String> = name.split(Regex("[\\s\\-,./()]+"))
+        .map { it.trim('\'') }
+        .filter { w -> w.length >= 2 && w.all { it.isLetter() || it == '\'' } && w[0].isUpperCase() }
+}
+

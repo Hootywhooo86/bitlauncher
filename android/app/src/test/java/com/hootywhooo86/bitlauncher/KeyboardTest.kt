@@ -693,7 +693,7 @@ class KeyboardTest {
         for (h in Haptics.ALL) assertTrue(h.name, h.name.uppercase() in shown)
         assertTrue(shown.any { it.startsWith("MATCH MY HAPTICS") })
         assertTrue("1. TURN IT ON" in shown)
-        for (t in listOf("VOICE TYPING KEY", "NUMBER ROW", "EMOJI SUGGESTIONS")) assertTrue(t, shown.any { it.startsWith(t) })
+        for (t in listOf("VOICE TYPING KEY", "NUMBER ROW", "EMOJI SUGGESTIONS", "SHORTCUTS", "NAMES FROM MY CONTACTS", "+ ESPAÑOL")) assertTrue(t, shown.any { it.startsWith(t) })
     }
 
     @Test
@@ -947,5 +947,25 @@ class KeyboardTest {
         assertEquals(KeyLayouts.Mode.EDIT, r.board.typist.mode) // space doesn't leave the page
         tap(r.board, KeyKind.ABC)
         assertEquals(KeyLayouts.Mode.LETTERS, r.board.typist.mode)
+    }
+
+    @Test
+    fun followsWhicheverLanguageYouType() {
+        val r = wordRig()
+        val t = r.board.typist
+        t.other = KeyboardWordsTest.spanish
+        t.otherLanguage = "Español"
+        "hello ".forEach { t.type(it.toString()) }
+        assertEquals("English", t.language)
+        "gracias ".forEach { t.type(it.toString()) }
+        assertEquals("Español", t.language) // only Spanish knows it
+        "por la cancion ".forEach { t.type(it.toString()) }
+        assertEquals("Hello gracias por la canción ", r.box.text.toString())
+        shot(r, "spanish.png")
+        "the ".forEach { t.type(it.toString()) }
+        assertEquals("English", t.language) // and back
+        // A Spanish slip English can't place: fixed, in Spanish.
+        "muchas grasias ".forEach { t.type(it.toString()) }
+        assertTrue(r.box.text.toString(), r.box.text.toString().endsWith("muchas gracias "))
     }
 }

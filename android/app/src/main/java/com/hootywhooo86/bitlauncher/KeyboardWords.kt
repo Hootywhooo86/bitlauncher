@@ -10,6 +10,8 @@ import kotlin.math.min
  * it. Finds completions, spelling fixes and the word a swipe traced. Everything stays on the phone.
  */
 class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<String, Float>>> = emptyMap()) {
+    /** The list as given, so names can be added on top later. */
+    private val source = entries
     class Word(val text: String, val score: Float) {
         /** Lower case with apostrophes dropped: "Don't" and "dont" share a key. */
         val key = keyOf(text)
@@ -32,22 +34,41 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         /** The letter under each number-row key. */
         private val UNDER_DIGIT = mapOf('1' to 'q', '2' to 'w', '3' to 'e', '4' to 'r', '5' to 't', '6' to 'y', '7' to 'u', '8' to 'i', '9' to 'o', '0' to 'p')
 
-        fun keyOf(s: String) = s.lowercase().replace("'", "").replace("’", "")
+        /** Lower case, no apostrophes, no accents: "Don't", "dont", "canción" and "cancion" share keys with their plain forms. */
+        fun keyOf(s: String) = fold(s.lowercase()).replace("'", "").replace("’", "")
+
+        /** Accents off: "mañana" -> "manana". Plain text comes straight back. */
+        fun fold(s: String): String =
+            if (s.all { it < '\u00C0' }) s
+            else java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(MARKS, "")
+
+        private val MARKS = Regex("\\p{Mn}+")
+        private fun base(c: Char): Char = if (c < '\u00C0') c else fold(c.toString()).firstOrNull() ?: c
 
         @Volatile
         private var loaded: WordList? = null
 
+        private val others = HashMap<String, WordList>()
+
+        /** Languages beside English, by code, with their names as they call themselves. */
+        val LANGUAGES = mapOf("es" to "Español")
+
         /** The bundled list, read once per process (about 68,000 words). */
         fun get(context: Context): WordList = loaded ?: synchronized(this) {
-            loaded ?: load(context).also { loaded = it }
+            loaded ?: load(context, "en").also { loaded = it }
+        }
+
+        /** Another language's list ("es"), read once per process. */
+        fun get(context: Context, lang: String): WordList = if (lang == "en") get(context) else synchronized(this) {
+            others.getOrPut(lang) { load(context, lang) }
         }
 
         fun peek(): WordList? = loaded
 
-        private fun load(context: Context): WordList {
+        private fun load(context: Context, lang: String): WordList {
             val out = ArrayList<Pair<String, Float>>(70_000)
             try {
-                context.assets.open("keyboard/en_words.txt").bufferedReader().useLines { lines ->
+                context.assets.open("keyboard/${lang}_words.txt").bufferedReader().useLines { lines ->
                     for (line in lines) {
                         if (line.isEmpty() || line[0] == '#') continue
                         val sp = line.indexOf(' ')
@@ -60,7 +81,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
             }
             val next = HashMap<String, List<Pair<String, Float>>>(10_000)
             try {
-                context.assets.open("keyboard/en_next.txt").bufferedReader().useLines { lines -> next.putAll(parseNext(lines)) }
+                context.assets.open("keyboard/${lang}_next.txt").bufferedReader().useLines { lines -> next.putAll(parseNext(lines)) }
             } catch (e: Exception) {
                 // No predictions: suggestions still work while typing.
             }
@@ -93,8 +114,8 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         }
 
         fun near(a: Char, b: Char): Boolean {
-            val p = POS[a] ?: return false
-            val q = POS[b] ?: return false
+            val p = POS[base(a)] ?: return false
+            val q = POS[base(b)] ?: return false
             return abs(p.first - q.first) <= 1.01f && abs(p.second - q.second) <= 1.01f
         }
 
@@ -115,7 +136,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
                 for (j in 1..m) {
                     val ca = a[i - 1]
                     val cb = b[j - 1]
-                    val sub = if (ca == cb) 0f else if (near(ca, cb)) 0.6f else 1f
+                    val sub = if (ca == cb) 0f else if (base(ca) == base(cb)) 0.1f else if (near(ca, cb)) 0.6f else 1f
                     var v = min(min(d[i - 1][j] + INDEL, d[i][j - 1] + INDEL), d[i - 1][j - 1] + sub)
                     // A doubled or missing double letter ("tomorow") is hardly a mistake.
                     if (i > 1 && ca == a[i - 2] && ca == cb) v = min(v, d[i - 1][j] + 0.3f)
@@ -142,12 +163,25 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     /** Words by their second letter, for a missed first letter ("nd" for "and"). */
     private val bySecond = HashMap<Char, MutableList<Word>>()
 
-    /** Words you've typed that the list didn't have, with how often. */
-    private val learned = HashMap<String, Int>()
+    /** Words you've typed that the list didn't have, with how often. Shared between languages. */
+    private var learned = HashMap<String, Int>()
     /** What usually comes next, from the bundled pairs, with how likely. */
     private val nextWords: Map<String, List<Pair<String, Float>>> = next
     /** Pairs you've typed, "word next" with how often. Two words only, never more. */
-    private val pairs = HashMap<String, Int>()
+    private var pairs = HashMap<String, Int>()
+
+    /** Use [other]'s learned words and pairs, so what you teach one language list counts in both. */
+    fun shareLearning(other: WordList) {
+        learned = other.learned
+        pairs = other.pairs
+    }
+
+    /**
+     * This list plus [extra] words (names from your contacts), as a new list that learns into the
+     * same place. The extras are never saved: they're read fresh each time.
+     */
+    fun with(extra: Collection<Pair<String, Float>>): WordList =
+        WordList(source + extra, nextWords).also { it.shareLearning(this) }
 
     init {
         words = entries.map { Word(it.first, it.second) }
@@ -352,11 +386,18 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
                 return plain?.text ?: name
             }
         }
-        // Missing apostrophe: "dont" -> "don't", "im" -> "I'm", "lets" -> "let's". Only when the
-        // apostrophe form is the commoner one, so "its", "were" and "well" stay.
+        // Capitalised at the start of a sentence, but the word has its own capitals: "Iphone" -> "iPhone", "Nyc" -> "NYC".
+        exact[typed.lowercase()]?.let { forms ->
+            if (typed[0].isUpperCase() && typed.drop(1).none { it.isUpperCase() } &&
+                forms.none { it == typed || it == it.lowercase() }) return forms.first()
+        }
+        // Missing apostrophe or accent: "dont" -> "don't", "im" -> "I'm", "cancion" -> "canción".
+        // Only when that form is the commoner one, so "its", "were", "well" and "esta" stay.
         if ('\'' !in typed && '\u2019' !in typed) byKey[k]?.let { w ->
             val own = exact[typed.lowercase()]?.mapNotNull { f -> scoreOf[f] }?.maxOrNull() ?: 0f
-            if (w.text.contains('\'') && w.score > own + 1f) return matchCase(typed, w.text)
+            // An accent is only added to a word that isn't one without it ("esta" and "está" are both words).
+            val accentOnly = '\'' !in w.text && '\u2019' !in w.text
+            if (w.text.lowercase() != typed.lowercase() && w.score > own + 1f && !(accentOnly && own > 0f)) return matchCase(typed, w.text)
         }
         if (known(typed)) return realWordSlip(typed, prev)
         // A capital in the middle of a sentence is a name: "Kotlin", "Hevy". Leave it.

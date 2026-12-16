@@ -681,7 +681,18 @@ class SettingsActivity : Activity() {
             changed { prefs.kbAim = "" }
             Pixel.say(this, "Forgot where you tap. It starts learning again.")
         }.full())
-        body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
+        toggleRow("Names from my contacts", "First and last names from your contacts count as words, so they're never \u201Cfixed\u201D and get their capital letter. Read on this phone each time the keyboard starts; never saved, never sent anywhere.", prefs.kbContacts && Contacts.allowed(this)) { v ->
+            if (!v) changed { prefs.kbContacts = false }
+            else if (Contacts.allowed(this)) changed { prefs.kbContacts = true }
+            else requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), REQ_KB_CONTACTS)
+        }
+        body.addView(note("Word help switches itself off in password, email, web address and number boxes."))
+
+        section("LANGUAGES")
+        body.addView(note("English, plus a second language if you like. Type in either: the keyboard follows whichever one your words are in, and the space bar shows which it's on. Hold a letter for its accents (\u00F1, \u00E1, \u00FC); words missing an accent get it on space (cancion \u2192 canci\u00F3n)."))
+        row((listOf("ENGLISH ONLY" to "") + WordList.LANGUAGES.map { (code, name) -> "+ ${name.uppercase()}" to code })
+            .map { (label, v) -> choice(label, prefs.kbSecondLang == v) { changed { prefs.kbSecondLang = v } } })
+        body.addView(note("Spanish words: FrequencyWords by Hermit Dave, from OpenSubtitles, CC BY-SA 4.0."))
 
         section("EMOJI AND CLIPBOARD")
         body.addView(note("Tap the smiley key, or the smiley on the strip above the keys, for emoji; the magnifier on the emoji page searches them by name. The clipboard sits at the other end of the strip: hold a clip there to pin it. The cursor key beside it opens arrows, select, copy and paste."))
@@ -1537,6 +1548,11 @@ class SettingsActivity : Activity() {
             else Pixel.say(this, "Weather stays off: bitlauncher wasn't allowed a rough location.")
             return
         }
+        if (requestCode == REQ_KB_CONTACTS) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) changed { prefs.kbContacts = true }
+            else Pixel.say(this, "Contact names stay off: bitlauncher wasn't allowed to read contacts.")
+            return
+        }
         if (requestCode != REQ_CONTACTS) return
         val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (granted) changed { prefs.searchContacts = true }
@@ -1547,6 +1563,7 @@ class SettingsActivity : Activity() {
         const val WORDS_PAGE = "YOUR WORDS"
         const val SHORTCUTS_PAGE = "SHORTCUTS"
         private const val REQ_CONTACTS = 24
+        private const val REQ_KB_CONTACTS = 26
         private const val REQ_FILES = 41
         private const val REQ_LOCATION = 25
         private const val REQ_HOME = 21

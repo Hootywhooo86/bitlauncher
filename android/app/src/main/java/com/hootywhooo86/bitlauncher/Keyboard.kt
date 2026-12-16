@@ -379,6 +379,50 @@ class Typist(private val host: KeyHost) {
 
     // Words: suggestions, autocorrect and swiping. All off until the word list has loaded.
     var words: WordList? = null
+    /** A second language typed alongside: the keyboard follows whichever one your words are in. */
+    var other: WordList? = null
+    /** The language [words] is in, and [other]'s, as their own names. */
+    var language = "English"
+    var otherLanguage = ""
+
+    private fun switchLanguage() {
+        val w = words
+        words = other
+        other = w
+        val n = language
+        language = otherLanguage
+        otherLanguage = n
+    }
+
+    /** Only the other language knows [typed]: that's the language you're typing now. */
+    private fun follow(typed: String) {
+        val o = other ?: return
+        val w = words ?: return
+        if (typed.length >= 2 && !w.known(typed) && o.known(typed)) switchLanguage()
+    }
+
+    /**
+     * The fix for [typed], in whichever language fits. A slip that only the other language can
+     * make sense of ("grasias") switches to it. With [peek], looks without switching.
+     */
+    private fun fixFor(typed: String, prev: String?, peek: Boolean): String? {
+        val w = words ?: return null
+        val o = other
+        if (o != null && !w.known(typed) && o.known(typed)) {
+            if (peek) return null
+            switchLanguage()
+            return words?.autocorrect(typed, prev)
+        }
+        val fix = w.autocorrect(typed, prev)
+        if (fix == null && o != null && !w.known(typed)) {
+            val alt = o.autocorrect(typed, null) ?: return null
+            if (!peek) switchLanguage()
+            return alt
+        }
+        return fix
+    }
+
+    private fun knownAny(typed: String) = words?.known(typed) == true || other?.known(typed) == true
     var suggest = true
     var correct = true
     var learn = true
@@ -548,7 +592,8 @@ class Typist(private val host: KeyHost) {
         val fromSwipe = swipeAlts.isNotEmpty()
         // A shortcut beats a spelling fix, and works with autocorrect off.
         val sc = if (autocorrect && !fromSwipe) shortcutFor(typed) else null
-        val final = sc ?: if (autocorrect && correct && !fromSwipe) words?.autocorrect(typed, prevWord()) ?: typed else typed
+        if (!fromSwipe && !correct) follow(typed)
+        val final = sc ?: if (autocorrect && correct && !fromSwipe) fixFor(typed, prevWord(), peek = false) ?: typed else typed
         // With this word in, a second look at the one before: "I cam here" -> "I can here".
         val last = lastWord
         val was = lastTyped
@@ -873,17 +918,18 @@ class Typist(private val host: KeyHost) {
         }
         val typed = word.toString()
         val prev = prevWord()
-        val fix = shortcutFor(typed) ?: if (correct) w.autocorrect(typed, prev) else null
+        val fix = shortcutFor(typed) ?: if (correct) fixFor(typed, prev, peek = true) else null
         val list = ArrayList<String>()
         if (fix != null) { list += fix; list += typed }
-        else if (w.known(typed)) list += typed
+        else if (knownAny(typed)) list += typed
         list += w.complete(typed, 3, prev).map { w.matchCase(typed, it) }
+        other?.let { o -> list += o.complete(typed, 2).map { o.matchCase(typed, it) } }
         if (list.size < 3) list += w.corrections(typed, 3, prev).map { w.matchCase(typed, it.text) }
         if (list.isEmpty()) list += typed
         val top = list.distinct().take(3)
         // Only for a whole word: the fix that space would make, or a word you've finished typing.
         // A half-typed word keeps all three slots for finishing it.
-        val whole = fix?.takeIf { it.length >= typed.length } ?: typed.takeIf { w.known(it) }
+        val whole = fix?.takeIf { it.length >= typed.length } ?: typed.takeIf { knownAny(it) }
         val emoji = if (emojiSuggest && whole != null) Emoji.forWord(whole) else null
         if (emoji != null) {
             // Two words and the emoji on the right; the best word stays in the middle.
@@ -1235,18 +1281,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             insets
         }
         readPrefs()
-        // The word list takes a moment to read; typing works meanwhile, word help joins in after.
-        Thread {
-            val list = WordList.get(context)
-            val prefs = Prefs(context)
-            if (list.learnedWords().isEmpty()) list.setLearned(prefs.kbLearned)
-            if (list.learnedPairs().isEmpty()) list.setPairs(prefs.kbPairs)
-            post {
-                typist.words = list
-                typist.refreshBar()
-                invalidate()
-            }
-        }.apply { isDaemon = true }.start()
+        loadWords()
         Clips.onChange = { post { typist.refreshBar(); invalidate() } }
         Clips.setPins(Prefs(context).kbPinnedClips)
         Clips.onPinsChanged = { Prefs(context).kbPinnedClips = it }
@@ -1255,6 +1290,43 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             val list = typist.words
             if (list != null) Prefs(context).kbLearned = list.learnedWords()
         }
+    }
+
+    /** Which languages and names the word lists were loaded with. */
+    private var wordsFor: String? = null
+
+    private fun wordsWanted(): String {
+        val p = Prefs(context)
+        return "${p.kbSecondLang}|${p.kbContacts && Contacts.allowed(context)}"
+    }
+
+    /**
+     * The word lists take a moment to read; typing works meanwhile, word help joins in after.
+     * Read again when the second language or contact names are switched on or off.
+     */
+    private fun loadWords() {
+        val want = wordsWanted()
+        if (want == wordsFor) return
+        wordsFor = want
+        Thread {
+            val prefs = Prefs(context)
+            val base = WordList.get(context)
+            if (base.learnedWords().isEmpty()) base.setLearned(prefs.kbLearned)
+            if (base.learnedPairs().isEmpty()) base.setPairs(prefs.kbPairs)
+            val names = if (prefs.kbContacts && Contacts.allowed(context)) Contacts.names(context) else emptyList()
+            val list = if (names.isEmpty()) base else base.with(names.map { it to 12f })
+            val lang = prefs.kbSecondLang
+            val second = WordList.LANGUAGES[lang]?.let { WordList.get(context, lang).also { s -> s.shareLearning(base) } }
+            post {
+                if (want != wordsFor) return@post
+                typist.words = list
+                typist.other = second
+                typist.language = "English"
+                typist.otherLanguage = if (second != null) WordList.LANGUAGES[lang] ?: "" else ""
+                typist.refreshBar()
+                invalidate()
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     private fun palette() = KeyboardLooks.palette(look, accent, colours)
@@ -1301,6 +1373,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     fun start(info: EditorInfo, offerGlobe: Boolean) {
         readPrefs()
+        loadWords()
         realEditor = info
         searching = false
         globe = offerGlobe
@@ -1875,7 +1948,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         }
         val label = when (k.kind) {
             KeyKind.ENTER -> "GO"
-            KeyKind.SPACE -> if (typist.mode == KeyLayouts.Mode.NUMBERS) "" else "English"
+            KeyKind.SPACE -> if (typist.mode == KeyLayouts.Mode.NUMBERS) "" else typist.language
             KeyKind.GIF_SEARCH -> if (gifQuery.isEmpty()) "Search GIFs" else "\u201C$gifQuery\u201D"
             KeyKind.CHAR -> typist.shown(k.text)
             else -> k.text

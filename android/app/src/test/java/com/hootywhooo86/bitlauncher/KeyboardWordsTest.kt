@@ -15,6 +15,11 @@ class KeyboardWordsTest {
                 WordList.parseNext(File("src/main/assets/keyboard/en_next.txt").readLines().asSequence()))
         }
 
+        val spanish: WordList by lazy {
+            WordList(File("src/main/assets/keyboard/es_words.txt").readLines().filter { it.isNotEmpty() && !it.startsWith("#") }
+                .map { l -> l.substringBefore(' ') to l.substringAfter(' ').toFloat() })
+        }
+
         /** A plain QWERTY board, keys 100 wide and 120 tall. */
         val keys: Map<Char, Pair<Float, Float>> = buildMap {
             listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").forEachIndexed { r, row ->
@@ -208,5 +213,40 @@ class KeyboardWordsTest {
         assertEquals("today", l.complete("to", 1, "hockey").single())
         l.learnPair("hockey", "tonight")
         assertEquals("tonight", l.complete("to", 1, "hockey").single())
+    }
+
+    @Test
+    fun namesAndBrandsKeepTheirCapitals() {
+        assertEquals("iPhone", list.autocorrect("iphone"))
+        assertEquals("iPhone", list.autocorrect("Iphone")) // the start of a sentence
+        assertEquals("NYC", list.autocorrect("nyc"))
+        assertEquals("YouTube", list.autocorrect("youtube"))
+        assertEquals("McDonald's", list.autocorrect("mcdonalds"))
+        assertNull(list.autocorrect("Hello"))
+        assertNull(list.autocorrect("Monday"))
+        // Contact names: a list with them added learns into the same place.
+        val withNames = list.with(Contacts.words("Kaylee-Ann O'Brien (work)").map { it to 12f })
+        assertEquals(listOf("Kaylee", "Ann", "O'Brien"), Contacts.words("Kaylee-Ann O'Brien (work)"))
+        assertEquals("Kaylee", withNames.autocorrect("kaylee"))
+        assertNull(withNames.autocorrect("Kaylee"))
+        assertTrue(list.autocorrect("kaylee") != "Kaylee")
+        withNames.learn("zorpleton")
+        assertTrue(list.learnedWords().containsKey("zorpleton"))
+        list.forget("zorpleton")
+    }
+
+    @Test
+    fun spanishGetsItsAccentsAndFixes() {
+        val es = spanish
+        assertTrue(es.size > 40_000)
+        assertTrue(es.known("gracias"))
+        assertTrue(!es.known("the")) // English in Spanish subtitles stays English
+        assertEquals("canción", es.autocorrect("cancion"))
+        assertEquals("mañana", es.autocorrect("manana"))
+        assertNull(es.autocorrect("esta")) // a word of its own, beside "está"
+        assertEquals("gracias", es.autocorrect("grasias"))
+        assertEquals("manana", WordList.fold("mañana"))
+        assertEquals("cancion", WordList.keyOf("Canción"))
+        assertTrue(WordList.distance("cancion", "canción") < 0.2f)
     }
 }
