@@ -306,6 +306,22 @@ class Prefs(context: Context) {
     var kbAim: String
         get() = mine.getString("kbAim", "") ?: ""
         set(v) = mine.edit().putString("kbAim", v).apply()
+    /** Offer a matching emoji on the strip as you type everyday words. */
+    var kbEmojiSuggest: Boolean
+        get() = sp.getBoolean("kbEmojiSuggest", true)
+        set(v) = sp.edit().putBoolean("kbEmojiSuggest", v).apply()
+    /** One-handed keyboard: "off", "left" or "right". */
+    var kbOneHand: String
+        get() = sp.getString("kbOneHand", "off") ?: "off"
+        set(v) = sp.edit().putString("kbOneHand", v).apply()
+    /** Show the 1-0 number row above the letters. */
+    var kbNumberRow: Boolean
+        get() = sp.getBoolean("kbNumberRow", true)
+        set(v) = sp.edit().putBoolean("kbNumberRow", v).apply()
+    /** A mic on the strip that hands over to the phone's voice typing. */
+    var kbVoiceKey: Boolean
+        get() = sp.getBoolean("kbVoiceKey", true)
+        set(v) = sp.edit().putBoolean("kbVoiceKey", v).apply()
     /** Learn where your thumbs land on each key and move the keys' touch areas to match. */
     var kbTouchLearn: Boolean
         get() = sp.getBoolean("kbTouchLearn", true)
@@ -597,6 +613,10 @@ class Prefs(context: Context) {
         .put("kbSplit", kbSplit)
         .put("kbSplitRepeat", kbSplitRepeat)
         .put("kbUndoChip", kbUndoChip)
+        .put("kbOneHand", kbOneHand)
+        .put("kbNumberRow", kbNumberRow)
+        .put("kbVoiceKey", kbVoiceKey)
+        .put("kbEmojiSuggest", kbEmojiSuggest)
         .put("kbTouchLearn", kbTouchLearn)
         .put("kbGifProvider", kbGifProvider)
         .put("kbColors", kbColors?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() } ?: "")
@@ -680,6 +700,10 @@ class Prefs(context: Context) {
         kbSplit = o.optString("kbSplit", kbSplit)
         kbSplitRepeat = o.optBoolean("kbSplitRepeat", kbSplitRepeat)
         kbUndoChip = o.optBoolean("kbUndoChip", kbUndoChip)
+        kbOneHand = o.optString("kbOneHand", kbOneHand)
+        kbNumberRow = o.optBoolean("kbNumberRow", kbNumberRow)
+        kbVoiceKey = o.optBoolean("kbVoiceKey", kbVoiceKey)
+        kbEmojiSuggest = o.optBoolean("kbEmojiSuggest", kbEmojiSuggest)
         kbTouchLearn = o.optBoolean("kbTouchLearn", kbTouchLearn)
         kbGifProvider = o.optString("kbGifProvider", kbGifProvider)
         o.optString("kbColors", "").split(',').mapNotNull { it.toLongOrNull()?.toInt() }.takeIf { it.size == 5 }?.let { kbColors = it.toIntArray() }

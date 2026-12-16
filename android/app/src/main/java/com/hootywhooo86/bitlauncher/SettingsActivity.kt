@@ -636,6 +636,8 @@ class SettingsActivity : Activity() {
         section("EMOJI AND CLIPBOARD")
         body.addView(note("Tap the smiley key, or the smiley on the strip above the keys, for emoji. The clipboard sits at the other end of the strip."))
         toggleRow("Pixel emoji", "Emoji drawn as chunky pixels to match the keys. What you send is a normal emoji either way.", prefs.kbPixelEmoji) { v -> changed { prefs.kbPixelEmoji = v } }
+        toggleRow("Voice typing key", "A mic on the strip that switches to your phone's voice typing (Google voice typing, if it's on). Speech goes to that app, not this one; its back button returns here.", prefs.kbVoiceKey) { v -> changed { prefs.kbVoiceKey = v } }
+        toggleRow("Emoji suggestions", "Type an everyday word like pizza, love or lol and its emoji waits on the right of the strip. Tap it to add it after the word.", prefs.kbEmojiSuggest) { v -> changed { prefs.kbEmojiSuggest = v } }
         toggleRow("Clipboard", "Your latest copy on the strip, one tap to paste, and your last 20 copies on the clipboard page. Kept in memory only: never saved, never backed up, gone when the phone restarts. Copies Android marks as secret show as dots.", prefs.kbClipboard) { v ->
             changed { prefs.kbClipboard = v }
             if (!v) Clips.clear()
@@ -676,6 +678,10 @@ class SettingsActivity : Activity() {
         section("SPLIT KEYS")
         body.addView(note("Splits the letters in two with a gap in the middle, so each thumb has its own half. AUTO splits when the keyboard is wide: your Fold open, or a phone on its side."))
         row(listOf("AUTO" to "auto", "ALWAYS" to "on", "NEVER" to "off").map { (label, v) -> choice(label, prefs.kbSplit == v) { changed { prefs.kbSplit = v } } })
+        section("ONE-HANDED")
+        body.addView(note("A narrower keyboard against one side, for typing with one thumb. The spare strip beside it switches sides or goes back to full width. Not used while the keys are split."))
+        row(listOf("OFF" to "off", "LEFT" to "left", "RIGHT" to "right").map { (label, v) -> choice(label, prefs.kbOneHand == v) { changed { prefs.kbOneHand = v } } })
+        toggleRow("Number row", "1 to 0 above the letters. Off gives the letters more room; hold Q to P for their numbers instead.", prefs.kbNumberRow) { v -> changed { prefs.kbNumberRow = v } }
         toggleRow("Repeat G and V", "Split letters go five a side with G and V on both halves, so either thumb reaches them. Off keeps the usual rows, cut down the middle.", prefs.kbSplitRepeat) { v -> changed { prefs.kbSplitRepeat = v } }
         body.addView(Pixel.label(this, "KEY HEIGHT", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf("SHORT", "NORMAL", "TALL").mapIndexed { i, label -> choice(label, prefs.kbHeight == i) { changed { prefs.kbHeight = i } } })

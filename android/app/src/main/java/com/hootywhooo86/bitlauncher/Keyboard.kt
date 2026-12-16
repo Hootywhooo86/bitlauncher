@@ -34,13 +34,14 @@ import kotlin.math.roundToInt
 // ======================================================================= layouts
 
 /** What a key does. */
-enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, GIF_GRID, GIF_SEARCH, NONE }
+enum class KeyKind { CHAR, SHIFT, BACK, SYM, SYM2, ABC, SPACE, ENTER, GLOBE, GEAR, HIDE, SUGGEST, EMOJI, EMOJI_GRID, EMOJI_TAB, CLIP_LIST, CLEAR, GIF_GRID, GIF_SEARCH, SIDE, FULL, NONE }
 
 /** One key: what it types, how wide it is (in key widths), and what holding it offers. */
 class Key(val kind: KeyKind, val text: String = "", val w: Float = 1f, val alts: String = "") {
     /** Toolbar keys and spacers have no key cap. */
     val bare get() = kind == KeyKind.GEAR || kind == KeyKind.HIDE || kind == KeyKind.SUGGEST || kind == KeyKind.NONE ||
-        kind == KeyKind.EMOJI_GRID || kind == KeyKind.EMOJI_TAB || kind == KeyKind.CLIP_LIST || kind == KeyKind.GIF_GRID
+        kind == KeyKind.EMOJI_GRID || kind == KeyKind.EMOJI_TAB || kind == KeyKind.CLIP_LIST || kind == KeyKind.GIF_GRID ||
+        kind == KeyKind.SIDE || kind == KeyKind.FULL
 }
 
 /** A row of keys; [inset] is empty room at each end, in key widths, and [h] its height in rows. */
@@ -101,6 +102,11 @@ object KeyLayouts {
 
     private fun chars(s: String) = s.map { Key(KeyKind.CHAR, it.toString(), alts = ACCENTS[it] ?: "") }
 
+    /** Without the number row, holding a top-row letter offers its digit first. */
+    private val DIGIT_OF = "qwertyuiop".mapIndexed { i, c -> c to "1234567890"[i] }.toMap()
+    private fun topChars(s: String, numbers: Boolean) =
+        if (numbers) chars(s) else s.map { Key(KeyKind.CHAR, it.toString(), alts = (DIGIT_OF[it]?.toString() ?: "") + (ACCENTS[it] ?: "")) }
+
     private val toolbar = KeyRow(listOf(Key(KeyKind.GEAR), Key(KeyKind.SUGGEST, w = 8f), Key(KeyKind.HIDE)), h = 0.72f)
     private val digits = KeyRow(chars("1234567890"), h = 0.86f)
 
@@ -124,20 +130,20 @@ object KeyLayouts {
      * The letters split like Gboard's on a Fold: five keys a side, with G and V on both halves so
      * either thumb reaches them.
      */
-    private fun lettersSplit(field: Field, globe: Boolean) = listOf(
+    private fun lettersSplit(field: Field, globe: Boolean, numbers: Boolean) = listOfNotNull(
         toolbar,
-        KeyRow(chars("1234567890"), h = 0.86f, splitAt = 5),
-        KeyRow(chars("qwertyuiop"), splitAt = 5),
+        if (numbers) KeyRow(chars("1234567890"), h = 0.86f, splitAt = 5) else null,
+        KeyRow(topChars("qwertyuiop", numbers), splitAt = 5),
         KeyRow(chars("asdfgghjkl"), splitAt = 5),
         KeyRow(listOf(Key(KeyKind.SHIFT, w = 1.5f)) + chars("zxcvvbnm") + Key(KeyKind.BACK, w = 1.5f), splitAt = 5),
         bottom(field, Key(KeyKind.SYM, "?123", w = 1.5f), globe),
     )
 
     /** Every row for a mode, top to bottom. [globe] adds the switch-keyboard key; [repeat] the split letters with G and V twice. */
-    fun rows(mode: Mode, field: Field, globe: Boolean, repeat: Boolean = false): List<KeyRow> = when (mode) {
-        Mode.LETTERS -> if (repeat) lettersSplit(field, globe) else listOf(
-            toolbar, digits,
-            KeyRow(chars("qwertyuiop")),
+    fun rows(mode: Mode, field: Field, globe: Boolean, repeat: Boolean = false, numbers: Boolean = true): List<KeyRow> = when (mode) {
+        Mode.LETTERS -> if (repeat) lettersSplit(field, globe, numbers) else listOfNotNull(
+            toolbar, if (numbers) digits else null,
+            KeyRow(topChars("qwertyuiop", numbers)),
             KeyRow(chars("asdfghjkl"), inset = 0.5f),
             KeyRow(listOf(Key(KeyKind.SHIFT, w = 1.5f)) + chars("zxcvbnm") + Key(KeyKind.BACK, w = 1.5f)),
             bottom(field, Key(KeyKind.SYM, "?123", w = 1.5f), globe),
@@ -200,6 +206,7 @@ object KeyLayouts {
     val GIF = arrayOf(".###.###.####", "#.....#..#...", "#.##..#..###.", "#..#..#..#...", ".###.###.#...")
     val CLOCK = arrayOf("..#####..", ".#..#..#.", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#.", "..#####..")
     val SMILE = arrayOf("..#####..", ".#.....#.", "#..#.#..#", "#.......#", "#.#...#.#", "#..###..#", ".#.....#.", "..#####..")
+    val MIC = arrayOf("...###...", "..#####..", "..#####..", "..#####..", "#.#####.#", "#..###..#", ".#.....#.", "..#####..", "....#....")
     val CLIPBOARD = arrayOf("..##.##..", "####.####", "#.......#", "#.#####.#", "#.......#", "#.####..#", "#.......#", "#.#####.#", "#########")
     val HIDE = arrayOf("#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", "....#....")
 }
@@ -334,6 +341,8 @@ interface KeyHost {
     fun pickKeyboard() {}
     fun openSettings() {}
     fun hide() {}
+    /** Hand over to the phone's voice typing. False if there isn't one turned on. */
+    fun voice(): Boolean = false
 }
 
 /** The typing rules, separate from the drawing so they can be tested on a plain text box. */
@@ -356,6 +365,8 @@ class Typist(private val host: KeyHost) {
     var predict = true
     /** After a correction, the strip offers what you typed, one tap to put it back. */
     var undoChip = true
+    /** Offer an emoji for everyday words ("pizza" -> 🍕) in the strip's right-hand cell. */
+    var emojiSuggest = true
     /** True while the strip has something better to show between words (a fresh copy to paste). */
     var stripBusy: () -> Boolean = { false }
     /** The word just finished, for learning which words you put together. Null after punctuation. */
@@ -386,8 +397,21 @@ class Typist(private val host: KeyHost) {
     /** The strip's first cell is an undo chip: what you typed before the last correction. */
     var barUndo = false
         private set
+    /** The strip's last cell is an emoji for the word being typed: tapping adds it after the word. */
+    var barEmoji = false
+        private set
 
     val field get() = KeyLayouts.field(editor)
+
+    /**
+     * Private boxes (an incognito tab, or any app that asks) get word help but teach it nothing:
+     * no new words, no pairs, no aim.
+     */
+    val incognito: Boolean
+        get() = editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+
+    /** Learning is on and this box allows it. */
+    private val learning get() = learn && !incognito
 
     /** Does this box get word help? Not passwords, addresses, numbers, or boxes that ask for none. */
     val wordHelp: Boolean
@@ -520,7 +544,7 @@ class Typist(private val host: KeyHost) {
         }
         word.clear()
         swipeAlts = emptyList()
-        if (final == typed && learn && !fromSwipe && words?.learn(typed) == true) onLearned?.invoke()
+        if (final == typed && learning && !fromSwipe && words?.learn(typed) == true) onLearned?.invoke()
         // A run-together pair goes in as two words.
         final.split(' ').forEach { followed(it) }
         // What you typed for it, for a second look once the next word is in. Not for swipes or splits.
@@ -538,7 +562,7 @@ class Typist(private val host: KeyHost) {
     /** [w] went in: remember the pair it makes with the word before. */
     private fun followed(w: String) {
         val prev = lastWord
-        if (prev != null && learn && words?.learnPair(prev, w) == true) pairsChanged = true
+        if (prev != null && learning && words?.learnPair(prev, w) == true) pairsChanged = true
         lastWord = w
         lastTyped = null
     }
@@ -561,6 +585,57 @@ class Typist(private val host: KeyHost) {
         ic.setComposingText(m, 1)
         ic.endBatchEdit()
         word.append(m)
+    }
+
+    // Slide left from delete: whole words light up as selected, and go when you let go.
+    private var wipeEnd = -1
+    private var wipeText = ""
+    var wiping = 0
+        private set
+
+    fun beginWordWipe() {
+        val ic = host.connection() ?: return
+        abandonWord()
+        val et = try { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) } catch (e: Exception) { null }
+        wipeEnd = if (et != null && et.selectionStart == et.selectionEnd) et.startOffset + et.selectionEnd else -1
+        wipeText = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
+        wiping = 0
+    }
+
+    /** How many characters the last [n] words (and the spaces after them) take up. */
+    private fun wordsBack(t: String, n: Int): Int {
+        var i = t.length
+        repeat(n) {
+            while (i > 0 && t[i - 1].isWhitespace()) i--
+            while (i > 0 && !t[i - 1].isWhitespace()) i--
+        }
+        return t.length - i
+    }
+
+    /** Select the last [n] words, so you can see what will go. */
+    fun wipeWords(n: Int) {
+        val ic = host.connection() ?: return
+        val count = minOf(n, wipeText.split(Regex("\\s+")).count { it.isNotEmpty() })
+        if (count == wiping) return
+        wiping = count
+        if (wipeEnd >= 0) ic.setSelection(wipeEnd - wordsBack(wipeText, count), wipeEnd)
+    }
+
+    /** Let go: the selected words go, or nothing does if you slid back. */
+    fun endWordWipe(commit: Boolean) {
+        val ic = host.connection() ?: return
+        val n = wiping
+        wiping = 0
+        if (n > 0 && commit) {
+            if (wipeEnd >= 0) ic.commitText("", 1)
+            else ic.deleteSurroundingText(wordsBack(wipeText, n), 0)
+        } else if (wipeEnd >= 0) ic.setSelection(wipeEnd, wipeEnd)
+        wipeEnd = -1
+        lastWord = null
+        lastTyped = null
+        undo = null
+        recap()
+        refreshBar()
     }
 
     /** Cursor moved by a tap in the box: leave the word as it is. */
@@ -655,7 +730,7 @@ class Typist(private val host: KeyHost) {
         ic.commitText(if (keepEnding) typed + sep else typed, 1)
         ic.endBatchEdit()
         // Putting back what you typed means you meant it: it's a word from now on.
-        if (learn) {
+        if (learning) {
             val kept = typed.split(' ').map { words?.keep(it) == true }
             if (kept.any { it }) onLearned?.invoke()
         }
@@ -669,13 +744,27 @@ class Typist(private val host: KeyHost) {
     fun pick(i: Int) {
         val ic = host.connection() ?: return
         if (i == 0 && barUndo) { undoFix(keepEnding = true); return }
-        val choice = bar.getOrNull(i) ?: return
+        if (i == bar.size - 1 && barEmoji) {
+            // The word goes in as it would on space, then the emoji after it.
+            val emoji = bar[i]
+            finishWord(autocorrect = true)
+            ic.commitText(" $emoji ", 1)
+            undo = null
+            lastWord = null
+            lastTyped = null
+            phantomSpace = false
+            smartSpace = false
+            recap()
+            refreshBar()
+            return
+        }
+        val choice = bar.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: return
         if (word.isEmpty() && swipeAlts.isEmpty() && phantomSpace) ic.commitText(" ", 1)
         val typed = word.toString()
         ic.setComposingText(choice, 1)
         ic.finishComposingText()
         // Picking exactly what you typed teaches it.
-        if (choice == typed && learn && words?.learn(typed) == true) onLearned?.invoke()
+        if (choice == typed && learning && words?.learn(typed) == true) onLearned?.invoke()
         followed(choice)
         word.clear()
         swipeAlts = emptyList()
@@ -733,6 +822,7 @@ class Typist(private val host: KeyHost) {
     fun refreshBar() {
         val w = words
         barUndo = false
+        barEmoji = false
         if (!wordHelp || w == null) { bar = emptyList(); barPick = -1; barFix = false; return }
         if (swipeAlts.isNotEmpty()) {
             bar = arrange(swipeAlts.take(3))
@@ -761,8 +851,20 @@ class Typist(private val host: KeyHost) {
         if (list.size < 3) list += w.corrections(typed, 3, prev).map { w.matchCase(typed, it.text) }
         if (list.isEmpty()) list += typed
         val top = list.distinct().take(3)
-        bar = arrange(top)
-        barPick = if (bar.size >= 2) 1 else 0
+        // Only for a whole word: the fix that space would make, or a word you've finished typing.
+        // A half-typed word keeps all three slots for finishing it.
+        val whole = fix?.takeIf { it.length >= typed.length } ?: typed.takeIf { w.known(it) }
+        val emoji = if (emojiSuggest && whole != null) Emoji.forWord(whole) else null
+        if (emoji != null) {
+            // Two words and the emoji on the right; the best word stays in the middle.
+            val two = arrange(top.take(2))
+            bar = (if (two.size == 1) listOf("") + two else two) + emoji
+            barPick = 1
+            barEmoji = true
+        } else {
+            bar = arrange(top)
+            barPick = if (bar.size >= 2) 1 else 0
+        }
         barFix = fix != null
     }
 
@@ -897,6 +999,26 @@ class PixelKeyboard : InputMethodService(), KeyHost {
         if (Build.VERSION.SDK_INT >= 28) switchToNextInputMethod(false)
     }
 
+    /**
+     * Voice typing is another keyboard Android switches to (Google voice typing and the like),
+     * so this finds one that's turned on and hands over; its own back button returns here.
+     */
+    override fun voice(): Boolean {
+        val imm = getSystemService(InputMethodManager::class.java) ?: return false
+        for (im in imm.enabledInputMethodList) {
+            if (im.packageName == packageName) continue
+            val sub = imm.getEnabledInputMethodSubtypeList(im, true).firstOrNull { it.mode == "voice" } ?: continue
+            return try {
+                if (Build.VERSION.SDK_INT >= 28) switchInputMethod(im.id, sub)
+                else @Suppress("DEPRECATION") imm.setInputMethodAndSubtype(window?.window?.attributes?.token ?: return false, im.id, sub)
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+        return false
+    }
+
     override fun pickKeyboard() {
         getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
     }
@@ -957,6 +1079,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private var trail = true
     private var colours: IntArray? = null
     private var split = "auto"
+    /** One-handed: "off", or the side the keys sit on ("left", "right"). */
+    internal var oneHand = "off"
+    private var numberRow = true
+    private var voiceKey = true
     /** Where you land on each key (read before init runs readPrefs). */
     internal var aim = KeyAim()
     private var learnAim = true
@@ -1022,6 +1148,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         typist.learn = p.kbLearn
         typist.predict = p.kbPredict
         typist.undoChip = p.kbUndoChip
+        typist.emojiSuggest = p.kbEmojiSuggest
         learnAim = p.kbTouchLearn
         // Reload unless there are taps not saved yet (saved each time the keyboard goes away).
         if (!aim.changed) aim = KeyAim.fromJson(if (learnAim) p.kbAim else "")
@@ -1038,6 +1165,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         gifKey = newKey
         if (provider == Gifs.Provider.KLIPY) klipyCustomer = p.kbKlipyCustomer
         splitRepeat = p.kbSplitRepeat
+        oneHand = p.kbOneHand
+        numberRow = p.kbNumberRow
+        voiceKey = p.kbVoiceKey
         hapticStyle = Haptics.style(if (haptic == "match") p.hapticStyle else haptic)
         motion = p.animations && android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
@@ -1092,7 +1222,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (before != typist.shift) invalidate()
     }
 
-    private fun rows() = KeyLayouts.rows(typist.mode, typist.field, globe, splitRepeat && typist.mode == KeyLayouts.Mode.LETTERS && splitNow())
+    private fun rows() = KeyLayouts.rows(typist.mode, typist.field, globe, splitRepeat && typist.mode == KeyLayouts.Mode.LETTERS && splitNow(), numberRow)
 
     private fun rowHeight() = Pixel.dpi(context, when (height) { 0 -> 44; 2 -> 58; else -> 51 })
 
@@ -1100,6 +1230,14 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = (rows().sumOf { it.h.toDouble() } * rowHeight()).toInt() + Pixel.dpi(context, 8) + paddingBottom
         setMeasuredDimension(w, h)
+    }
+
+    internal fun switchOneHand(side: String) {
+        oneHand = side
+        Prefs(context).kbOneHand = side
+        builtFor = ""
+        requestLayout()
+        invalidate()
     }
 
     /** Split keys: on when asked, or by itself when the keyboard is wide (the Fold open, a phone on its side). */
@@ -1115,13 +1253,16 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     /** Where every key goes. Rebuilt when the page, size or box changes. */
     private fun layoutKeys() {
         val splitting = splitNow()
-        val sig = "${typist.mode}|${typist.field}|$globe|$width|$height|$paddingBottom|$splitting|$splitRepeat"
+        val sig = "${typist.mode}|${typist.field}|$globe|$width|$height|$paddingBottom|$splitting|$splitRepeat|$oneHand|$numberRow"
         if (sig == builtFor) return
         builtFor = sig
         val out = mutableListOf<Placed>()
         val maxW = Pixel.dpi(context, 760)
-        val boardW = if (splitting) width else minOf(width, maxW)
-        val left0 = (width - boardW) / 2f
+        // One-handed: a narrower board against one side, the spare strip holding the side buttons.
+        val narrow = !splitting && oneHand != "off" && width >= Pixel.dpi(context, 280)
+        val boardW = if (splitting) width else if (narrow) minOf((width * 0.82f).toInt(), maxW) else minOf(width, maxW)
+        val left0 = if (narrow) (if (oneHand == "left") 0f else (width - boardW).toFloat()) else (width - boardW) / 2f
+        var lettersTop = -1f
         val gapX = Pixel.dpi(context, 3).toFloat()
         val gapY = Pixel.dpi(context, 5).toFloat()
         var top = Pixel.dpi(context, 4).toFloat()
@@ -1166,11 +1307,21 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 val draw = RectF(x1 + gapX / 2, top + gapY / 2, x2 - gapX / 2, top + rh - gapY / 2)
                 // Touch areas fill the gaps, and the end keys of an inset row reach the edges.
                 val hit = RectF(if (i == 0) left0 else x1, top, if (i == row.keys.size - 1) left0 + boardW else x2, top + rh)
-                if (i == 0 && left0 > 0) hit.left = 0f
-                if (i == row.keys.size - 1 && left0 > 0) hit.right = width.toFloat()
+                if (i == 0 && left0 > 0 && !narrow) hit.left = 0f
+                if (i == row.keys.size - 1 && left0 > 0 && !narrow) hit.right = width.toFloat()
                 out += Placed(k, draw, hit)
             }
+            if (lettersTop < 0 && row.keys.none { it.kind == KeyKind.SUGGEST }) lettersTop = top
             top += rh
+        }
+        if (narrow && lettersTop >= 0) {
+            // The spare strip: switch sides on top, back to full width below.
+            val gx1 = if (oneHand == "left") left0 + boardW else 0f
+            val gx2 = if (oneHand == "left") width.toFloat() else left0
+            val mid = (lettersTop + top) / 2
+            val pad = Pixel.dpi(context, 6).toFloat()
+            out += Placed(Key(KeyKind.SIDE, if (oneHand == "left") ">" else "<"), RectF(gx1 + pad, lettersTop + pad, gx2 - pad, mid - pad), RectF(gx1, lettersTop, gx2, mid))
+            out += Placed(Key(KeyKind.FULL, "[ ]"), RectF(gx1 + pad, mid + pad, gx2 - pad, top - pad), RectF(gx1, mid, gx2, top))
         }
         placed = out
     }
@@ -1210,7 +1361,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     /** A letter tapped (not slid to, held or swiped): note where on it the finger landed. */
     private fun noteAim(p: Press) {
-        if (!learnAim || p.placed !== p.start || !aimable(p.placed)) return
+        if (!learnAim || typist.incognito || p.placed !== p.start || !aimable(p.placed)) return
         val r = p.placed.draw
         aim.record(aimShape(), p.placed.key.text[0].lowercaseChar(), (p.downX - r.centerX()) / r.width(), (p.downY - r.centerY()) / r.height())
     }
@@ -1305,8 +1456,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     /** Between words the strip offers emoji, your latest copy, and the clipboard. */
     private fun drawTools(canvas: Canvas, r: RectF, pal: KeyboardLooks.Palette) {
-        // Five cells: emoji, GIFs, the latest copy (two cells wide), the clipboard.
-        val cell = r.width() / 5f
+        // Six cells: emoji, GIFs, the latest copy (two cells wide), voice, the clipboard.
+        val cell = r.width() / 6f
         val s = maxOf(1, (rowHeight() * 0.3f / 9).toInt())
         fun icon(slot: Int, sprite: Array<String>, on: Boolean) {
             val cx = r.left + cell * slot + cell / 2
@@ -1318,7 +1469,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         }
         icon(0, KeyLayouts.SMILE, typist.mode == KeyLayouts.Mode.EMOJI)
         icon(1, KeyLayouts.GIF, typist.mode == KeyLayouts.Mode.GIFS)
-        if (clipboard) icon(4, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
+        if (voiceKey) icon(4, KeyLayouts.MIC, false)
+        if (clipboard) icon(5, KeyLayouts.CLIPBOARD, typist.mode == KeyLayouts.Mode.CLIPS)
         val fresh = if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh() else null
         if (fresh != null) {
             // The latest copy as a chip: tap it to paste.
@@ -1686,6 +1838,21 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             }
             if (p.gesture) { invalidate(); return }
         }
+        if (k.kind == KeyKind.BACK) {
+            val step = p.placed.hit.width() * 0.75f
+            if (!p.dragging && p.downX - x > step * 0.6f) {
+                p.dragging = true
+                removeCallbacks(repeatTimer)
+                typist.beginWordWipe()
+            }
+            if (p.dragging) {
+                val n = ((p.downX - x) / step + 0.4f).toInt().coerceAtLeast(0)
+                val was = typist.wiping
+                typist.wipeWords(n)
+                if (typist.wiping != was) feedback(KeyKind.NONE)
+            }
+            return
+        }
         if (k.kind == KeyKind.SPACE) {
             val step = p.placed.hit.width() / 12f
             if (!p.dragging && abs(x - p.downX) > step * 1.5f) {
@@ -1750,6 +1917,11 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         cancelTimers()
         press = null
         val k = p.placed.key
+        if (k.kind == KeyKind.BACK && p.dragging) {
+            typist.endWordWipe(commit)
+            invalidate()
+            return
+        }
         if (commit && p.gesture) {
             swipeWord(p)
             preview.dismiss()
@@ -1767,13 +1939,15 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             KeyKind.SYM2 -> { typist.mode = KeyLayouts.Mode.SYMBOLS2; requestLayout() }
             KeyKind.ABC -> { typist.mode = KeyLayouts.Mode.LETTERS; typist.recap(); requestLayout() }
             KeyKind.GLOBE -> host.nextKeyboard()
+            KeyKind.SIDE -> switchOneHand(if (oneHand == "left") "right" else "left")
+            KeyKind.FULL -> switchOneHand("off")
             KeyKind.GEAR -> host.openSettings()
             KeyKind.HIDE -> { if (searching) endSearch(false); host.hide() }
             KeyKind.SUGGEST -> {
                 val slot = ((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 3f)).toInt().coerceIn(0, 2)
                 val words = typist.bar
                 if (searching) endSearch(false)
-                else if (words.isEmpty() || toolsMode()) tool(((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 5f)).toInt().coerceIn(0, 4))
+                else if (words.isEmpty() || toolsMode()) tool(((p.downX - p.placed.hit.left) / (p.placed.hit.width() / 6f)).toInt().coerceIn(0, 5))
                 else {
                     val i = if (words.size == 1) (if (slot == 1) 0 else -1) else slot
                     if (i in words.indices) typist.pick(i)
@@ -1800,8 +1974,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
                 emojiList().getOrNull(i)?.takeIf { col in 0 until cols }?.let { e ->
                     typist.insert(e)
                     feedback(KeyKind.CHAR)
-                    recent = Emoji.used(recent, e)
-                    Prefs(context).kbEmojiRecent = recent
+                    if (!typist.incognito) {
+                        recent = Emoji.used(recent, e)
+                        Prefs(context).kbEmojiRecent = recent
+                    }
                 }
             }
             KeyKind.CLIP_LIST -> if (!p.dragging) {
@@ -1839,7 +2015,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             0 -> if (typist.mode == KeyLayouts.Mode.EMOJI) back() else openEmoji()
             1 -> if (typist.mode == KeyLayouts.Mode.GIFS) back() else openGifs()
             2, 3 -> if (clipboard && typist.mode != KeyLayouts.Mode.CLIPS) Clips.fresh()?.let { paste(it) }
-            4 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
+            4 -> if (voiceKey && !host.voice()) Pixel.say(context, "No voice typing is turned on. Add Google voice typing (or another) in Android's keyboard settings.")
+            5 -> if (!clipboard) Pixel.say(context, "The clipboard is off. Turn it on in keyboard settings.")
                 else if (typist.mode == KeyLayouts.Mode.CLIPS) back()
                 else { typist.mode = KeyLayouts.Mode.CLIPS; scroll = 0f; requestLayout() }
         }

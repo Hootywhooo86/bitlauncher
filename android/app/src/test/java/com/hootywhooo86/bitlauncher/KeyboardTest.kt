@@ -693,5 +693,127 @@ class KeyboardTest {
         for (h in Haptics.ALL) assertTrue(h.name, h.name.uppercase() in shown)
         assertTrue(shown.any { it.startsWith("MATCH MY HAPTICS") })
         assertTrue("1. TURN IT ON" in shown)
+        for (t in listOf("VOICE TYPING KEY", "NUMBER ROW", "EMOJI SUGGESTIONS")) assertTrue(t, shown.any { it.startsWith(t) })
+    }
+
+    @Test
+    fun privateBoxesTeachTheKeyboardNothing() {
+        val words = wordRig().board.typist.words
+        val r = rig(options = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
+        val t = r.board.typist
+        t.words = words
+        assertTrue(t.incognito)
+        "teh ".forEach { t.type(it.toString()) }
+        assertEquals("The ", r.box.text.toString()) // word help still works
+        t.delete() // undo the fix: normally that keeps the word
+        assertEquals("Teh", r.box.text.toString())
+        assertFalse(t.words!!.known("Teh"))
+        "zorbleflax zorbleflax zorbleflax zorbleflax ".forEach { t.type(it.toString()) }
+        assertFalse(t.words!!.known("zorbleflax"))
+    }
+
+    @Test
+    fun slidingLeftOffDeleteWipesWholeWords() {
+        val r = rig()
+        val t = r.board.typist
+        "one two three ".forEach { t.type(it.toString()) }
+        t.beginWordWipe()
+        t.wipeWords(2)
+        assertEquals(2, t.wiping)
+        t.endWordWipe(commit = false) // slid back: nothing goes
+        assertEquals("One two three ", r.box.text.toString())
+        t.beginWordWipe()
+        t.wipeWords(2)
+        t.endWordWipe(commit = true)
+        assertEquals("One ", r.box.text.toString())
+        // A real slide on the delete key does the same.
+        "four five ".forEach { t.type(it.toString()) }
+        val (bx, by) = r.board.centreOf(KeyKind.BACK)!!
+        val (qx, _) = r.board.centreOf(KeyKind.CHAR, "q")!!
+        val tm = SystemClock.uptimeMillis()
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, bx, by, 0))
+        for (i in 1..20) r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 20L * i, MotionEvent.ACTION_MOVE, bx - (bx - qx) * i / 20f, by, 0))
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 500, MotionEvent.ACTION_UP, qx, by, 0))
+        assertTrue(r.box.text.toString(), r.box.text.length < "One four five ".length)
+    }
+
+    @Test
+    fun emojiRidesAlongWithTheWord() {
+        val r = wordRig()
+        val t = r.board.typist
+        "pizza".forEach { t.type(it.toString()) }
+        assertTrue(t.bar.toString(), t.barEmoji)
+        assertEquals("\uD83C\uDF55", t.bar.last())
+        shot(r, "emoji-suggest.png")
+        t.pick(t.bar.size - 1)
+        assertEquals("Pizza \uD83C\uDF55 ", r.box.text.toString())
+        val prefs = Prefs(ctx)
+        prefs.kbEmojiSuggest = false
+        val off = wordRig()
+        "pizza".forEach { off.board.typist.type(it.toString()) }
+        assertFalse(off.board.typist.barEmoji)
+        prefs.kbEmojiSuggest = true
+    }
+
+    @Test
+    fun oneHandedTucksTheKeysToASide() {
+        val prefs = Prefs(ctx)
+        prefs.kbSplit = "off" // the test screen is wide enough to split by itself
+        val full = rig()
+        val fullQ = full.board.centreOf(KeyKind.CHAR, "q")!!.first
+        val fullP = full.board.centreOf(KeyKind.CHAR, "p")!!.first
+        prefs.kbOneHand = "right"
+        val r = rig()
+        val q = r.board.centreOf(KeyKind.CHAR, "q")!!.first
+        val p = r.board.centreOf(KeyKind.CHAR, "p")!!.first
+        assertTrue("narrower", p - q < (fullP - fullQ) * 0.9f)
+        assertTrue("on the right", q > fullQ)
+        assertNotNull(r.board.centreOf(KeyKind.SIDE))
+        assertNotNull(r.board.centreOf(KeyKind.FULL))
+        tap(r.board, KeyKind.CHAR, "q")
+        assertEquals("Q", r.box.text.toString())
+        shot(r, "one-hand-right.png")
+        tap(r.board, KeyKind.SIDE)
+        assertEquals("left", prefs.kbOneHand)
+        r.board.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.AT_MOST))
+        r.board.layout(0, r.board.top, 1080, r.board.top + r.board.measuredHeight)
+        assertTrue(r.board.centreOf(KeyKind.CHAR, "q")!!.first < q)
+        tap(r.board, KeyKind.FULL)
+        assertEquals("off", prefs.kbOneHand)
+        prefs.kbSplit = "auto"
+    }
+
+    @Test
+    fun theNumberRowCanGo() {
+        val rows = KeyLayouts.rows(KeyLayouts.Mode.LETTERS, KeyLayouts.Field.TEXT, globe = true, numbers = false)
+        assertFalse(rows.any { r -> r.keys.joinToString("") { it.text } == "1234567890" })
+        val q = rows.flatMap { it.keys }.first { it.text == "q" }
+        assertEquals('1', q.alts.first())
+        assertEquals('0', rows.flatMap { it.keys }.first { it.text == "p" }.alts.first())
+        val prefs = Prefs(ctx)
+        prefs.kbNumberRow = false
+        val r = rig()
+        assertEquals(null, r.board.centreOf(KeyKind.CHAR, "1"))
+        prefs.kbNumberRow = true
+        assertNotNull(rig().board.centreOf(KeyKind.CHAR, "1"))
+    }
+
+    @Test
+    fun theMicSaysSoWhenThereIsNoVoiceTyping() {
+        val r = rig()
+        val (sx, sy) = r.board.centreOf(KeyKind.SUGGEST)!!
+        val strip = r.board.keysShown()
+        assertTrue(strip.isNotEmpty())
+        // Fifth of six cells on the strip, between the gear and the hide button.
+        val left = r.board.centreOf(KeyKind.GEAR)!!.first * 2
+        val right = r.board.centreOf(KeyKind.HIDE)!!.first * 2 - r.board.width
+        val x = left + (right - left) * 4.5f / 6f
+        val tm = SystemClock.uptimeMillis()
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, x, sy, 0))
+        r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 30, MotionEvent.ACTION_UP, x, sy, 0))
+        idle()
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast()?.toString().orEmpty().contains("voice typing"))
+        assertEquals("", r.box.text.toString())
+        assertTrue(sx > 0)
     }
 }
