@@ -158,8 +158,14 @@ class KeyboardTest {
 
     @Test
     fun everyLookDrawsAndTheSheetIsSaved() {
-        assertEquals(9, KeyboardLooks.ALL.size)
+        assertEquals(13, KeyboardLooks.ALL.size)
+        // "Match my dock" follows the dock, falling back to Classic for docks with no keyboard.
+        assertEquals("wood", KeyboardLooks.resolve("dock", "wood"))
+        assertEquals("rail", KeyboardLooks.resolve("dock", "rail"))
+        assertEquals("classic", KeyboardLooks.resolve("dock", "panel"))
+        assertEquals("ember", KeyboardLooks.resolve("ember", "wood"))
         val prefs = Prefs(ctx)
+        prefs.dockStyle = "glass"
         prefs.kbSplit = "off"
         prefs.kbColors = intArrayOf(0xFF102030.toInt(), 0xFF305070.toInt(), 0xFFFFEEDD.toInt(), 0xFF203040.toInt(), 0xFFFF8800.toInt())
         assertEquals(0xFFFF8800.toInt(), prefs.kbColors!![4])
@@ -182,6 +188,7 @@ class KeyboardTest {
         prefs.kbLook = "classic"
         prefs.kbColors = null
         prefs.kbSplit = "auto"
+        prefs.dockStyle = "panel"
     }
 
     /** A rig with the real word list already loaded, so word help is on from the first key. */
@@ -1096,5 +1103,40 @@ class KeyboardTest {
         assertEquals(null, board.centreOf(KeyKind.GRIP))
         prefs.kbFloatX = 0.5f
         prefs.kbFloatY = 0.6f
+    }
+
+    /** How long one key press takes, start to finish, with both languages and a full learned list. */
+    @Test
+    fun keyPressesStayQuick() {
+        val r = wordRig()
+        val w = r.board.typist.words!!
+        r.board.typist.other = KeyboardWordsTest.spanish.also { it.shareLearning(w) }
+        r.board.typist.otherLanguage = "Español"
+        // A heavy user: thousands of learned pairs and phrases.
+        for (i in 0 until 3000) w.learnPair("word$i", "next${i % 50}")
+        val text = "hello there i am on my way to the store and i will be there soon "
+        fun keyFor(c: Char) = if (c == ' ') KeyKind.SPACE to null else KeyKind.CHAR to c.toString()
+        val times = ArrayList<Long>()
+        val draws = ArrayList<Long>()
+        val bmp = android.graphics.Bitmap.createBitmap(r.board.width.coerceAtLeast(1), r.board.height.coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        repeat(4) { round ->
+            for (c in text) {
+                val (kind, t) = keyFor(c)
+                val t0 = System.nanoTime()
+                tap(r.board, kind, t)
+                val t1 = System.nanoTime()
+                r.board.draw(canvas)
+                val t2 = System.nanoTime()
+                if (round > 0) { times += (t1 - t0) / 1000; draws += (t2 - t1) / 1000 }
+            }
+        }
+        times.sort(); draws.sort()
+        val report = "tap p50=${times[times.size / 2]}us p95=${times[times.size * 95 / 100]}us max=${times.last()}us; " +
+            "draw p50=${draws[draws.size / 2]}us p95=${draws[draws.size * 95 / 100]}us max=${draws.last()}us"
+        System.getenv("SHOT_DIR")?.let { File(it, "keytiming.txt").writeText(report) }
+        // On a desktop JVM, with the test's text box doing more work than a real app's. Before the
+        // suggestion fix this was over 100 ms; well under 20 ms keeps a phone inside a frame or two.
+        assertTrue(report, times[times.size * 95 / 100] < 20_000)
     }
 }

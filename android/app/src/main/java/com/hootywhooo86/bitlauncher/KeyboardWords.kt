@@ -18,6 +18,8 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     }
 
     companion object {
+        /** Learned pairs and phrases kept, the least used dropped first. */
+        const val MAX_LEARNED_PAIRS = 4000
         /** How many times you type a new word before it counts as one, unless you undo a fix. */
         const val KEEP = 3
         // Tuned on thousands of made-up typos of the 3000 commonest words (KeyboardWordsTest).
@@ -250,18 +252,38 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         synchronized(pairs) {
             val k = keyOf(prev) + " " + next
             pairs[k] = (pairs[k] ?: 0) + 1
-            if (pairs.size > 2000) pairs.entries.minByOrNull { it.value }?.let { pairs.remove(it.key) }
+            if (pairs.size > MAX_LEARNED_PAIRS) pairs.entries.minByOrNull { it.value }?.let { pairs.remove(it.key) }
+        }
+        return true
+    }
+
+    /**
+     * Learn a three-word run ("on my way"): after [first] [second], [next] came. Kept beside the
+     * pairs (keyed "first|second next"), so it's saved, cleared and kept private with them.
+     */
+    fun learnPhrase(first: String, second: String, next: String): Boolean {
+        if (first.isEmpty() || second.isEmpty() || next.isEmpty()) return false
+        if ((first + second + next).any { !it.isLetter() && it != '\'' }) return false
+        synchronized(pairs) {
+            val k = keyOf(first) + "|" + keyOf(second) + " " + next
+            pairs[k] = (pairs[k] ?: 0) + 1
+            if (pairs.size > MAX_LEARNED_PAIRS) pairs.entries.minByOrNull { it.value }?.let { pairs.remove(it.key) }
         }
         return true
     }
 
     /** Words likely to come after [prev]: yours first once you've used a pair twice, then the usual ones. */
-    fun predict(prev: String, n: Int = 3): List<String> {
+    fun predict(prev: String, n: Int = 3, before: String? = null): List<String> {
         val k = ctxKey(prev) ?: return emptyList()
+        // Your own phrases first: after "on my", "way" if you've typed "on my way" twice.
+        val phrase = if (before == null || k == ".") emptyList() else synchronized(pairs) {
+            val pk = keyOf(before) + "|" + k + " "
+            pairs.entries.filter { it.value >= 2 && it.key.startsWith(pk) }.sortedByDescending { it.value }.map { it.key.substringAfter(' ') }
+        }
         val mine = synchronized(pairs) {
             pairs.entries.filter { it.value >= 2 && it.key.startsWith("$k ") }.sortedByDescending { it.value }.map { it.key.substringAfter(' ') }
         }
-        return (mine + (nextWords[k]?.map { it.first } ?: emptyList())).distinctBy { keyOf(it) }.take(n)
+        return (phrase + mine + (nextWords[k]?.map { it.first } ?: emptyList())).distinctBy { keyOf(it) }.take(n)
     }
 
     private fun ctxKey(prev: String?): String? = when {
@@ -312,12 +334,48 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
             val mid = (lo + hi) / 2
             if (sorted[mid].key < p) lo = mid + 1 else hi = mid
         }
-        val found = ArrayList<Word>()
-        var i = lo
-        while (i < sorted.size && sorted[i].key.startsWith(p)) { found += sorted[i]; i++ }
         val mine = synchronized(learned) { learned.filter { it.value >= 2 && keyOf(it.key).startsWith(p) }.map { Word(it.key, 8f + it.value) } }
-        // What fits the sentence counts for up to six points of commonness.
-        return (found + mine).sortedByDescending { it.score - (it.key.length - p.length) * 0.15f + 6f * context(prev, it.text) }.take(n).map { it.text }
+        // What fits the sentence counts for up to six points of commonness. Worked out once per
+        // word, not once per comparison: this runs on every key press and must stay quick.
+        val fit = contextFor(prev)
+        val top = ArrayList<Pair<Float, Word>>(n + 1)
+        fun offer(w: Word) {
+            val base = w.score - (w.key.length - p.length) * 0.15f
+            // Can't beat the worst of a full list even with the most context: skip the lookups.
+            if (top.size >= n && base + 6f <= top.last().first) return
+            val s = base + 6f * fit(w)
+            if (top.size >= n && s <= top.last().first) return
+            var at = top.size
+            while (at > 0 && top[at - 1].first < s) at--
+            top.add(at, s to w)
+            if (top.size > n) top.removeAt(top.size - 1)
+        }
+        var i = lo
+        while (i < sorted.size && sorted[i].key.startsWith(p)) offer(sorted[i++])
+        mine.forEach(::offer)
+        return top.map { it.second.text }
+    }
+
+    /** [context] for one [prev] against many words, with the lookups for [prev] done once. */
+    private fun contextFor(prev: String?): (Word) -> Float {
+        val k = ctxKey(prev) ?: return { 0f }
+        val likely = HashMap<String, Float>()
+        nextWords[k]?.forEach { (w, p) -> likely.putIfAbsent(keyOf(w), p) }
+        val counts = HashMap<String, Int>()
+        val pk = "$k "
+        synchronized(pairs) {
+            for ((key, c) in pairs) if (key.startsWith(pk)) {
+                val w = key.substring(pk.length)
+                counts.merge(w, c, ::maxOf)
+            }
+        }
+        return { word ->
+            var best = 0f
+            likely[word.key]?.let { p -> best = ((kotlin.math.log10(p) + 3f) / 2f).coerceIn(0f, 1f) }
+            val c = counts[word.text] ?: counts[word.text.lowercase()] ?: 0
+            if (c > 0) best = maxOf(best, 0.5f + 0.25f * minOf(c, 2))
+            best
+        }
     }
 
     class Fix(val text: String, val cost: Float, val score: Float)

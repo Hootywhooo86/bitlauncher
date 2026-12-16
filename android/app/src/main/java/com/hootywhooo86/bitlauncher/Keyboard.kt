@@ -278,8 +278,19 @@ object KeyboardLooks {
         Look("paper", "Paper", "Cream paper keys outlined in ink, like a sketch of a keyboard."),
         Look("candy", "Candy", "Pastel pink keys with a sky-blue Enter."),
         Look("ember", "Ember", "Glowing orange on charcoal, warm for night typing."),
+        Look("wood", "Wooden", "Warm wooden keys with a lit top edge, like the wooden shelf dock."),
+        Look("glass", "Glass", "Dark see-through panes with a bright rim, like the glass shelf dock."),
+        Look("rail", "Railway", "Sleeper-brown keys on grey ballast, steel letters and a signal-red Enter."),
+        Look("dock", "Match my dock", "Follows your dock style. Wooden, glass, railway and cartridge docks get their keyboard; the others get Classic."),
         Look("custom", "Your colours", "Pick the background, keys, letters, special keys and Enter yourself."),
     )
+
+    /** The look to draw for the chosen [key]: "Match my dock" turns into the dock's own look. */
+    fun resolve(key: String, dockStyle: String): String =
+        if (key != "dock") key else when (dockStyle) {
+            "wood", "glass", "rail", "cartridge" -> dockStyle
+            else -> "classic"
+        }
 
     /** The parts of the keyboard you can colour, in the order they're saved. */
     val PARTS = listOf("Background", "Keys", "Letters", "Special keys", "Enter and swipe trail")
@@ -308,6 +319,12 @@ object KeyboardLooks {
             0xFF5BC0E6.toInt(), 0xFFFFFFFF.toInt(), 0xFFE59CBF.toInt(), bevel = 0xB0FFFFFF.toInt())
         "ember" -> Palette(0xFF160906.toInt(), 0xFF2E1410.toInt(), 0xFFFFC07A.toInt(), 0xFF22100C.toInt(), 0xFFE08A4A.toInt(),
             0xFFFF6A2A.toInt(), 0xFF160906.toInt(), 0xFF000000.toInt(), bevel = 0x40FF9A5A.toInt())
+        "wood" -> Palette(0xFF4A2E18.toInt(), 0xFF8A5A33.toInt(), 0xFFFBEBD0.toInt(), 0xFF6B4426.toInt(), 0xFFF0D9B5.toInt(),
+            0xFFE8B84A.toInt(), 0xFF3A2410.toInt(), 0xFF2A1A0C.toInt(), bevel = 0x66FFE2B8)
+        "glass" -> Palette(0xFF101826.toInt(), 0xFF1E2A3C.toInt(), 0xFFE6F0FF.toInt(), 0xFF172234.toInt(), 0xFFAFC4E0.toInt(),
+            accent, onColour(accent), 0xFF060A12.toInt(), border = 0x80C8DCFF.toInt(), bevel = 0x40FFFFFF)
+        "rail" -> Palette(0xFF3A3632.toInt(), 0xFF5E3B20.toInt(), 0xFFDCDAD4.toInt(), 0xFF4A3018.toInt(), 0xFFB4B2AC.toInt(),
+            0xFFC0392B.toInt(), 0xFFFFFFFF.toInt(), 0xFF1E1C1A.toInt(), border = 0xFF8C8C94.toInt())
         "arcade" -> Palette(0xFF06060C.toInt(), 0xFF12121E.toInt(), accent, 0xFF0C0C16.toInt(), 0xFFB8B8D0.toInt(),
             accent, onColour(accent), 0xFF000000.toInt(), border = accent)
         else -> Palette(Pixel.BG, Pixel.PANEL, Pixel.INK, blend(Pixel.PANEL, Pixel.BG, 0.55f), Pixel.INK,
@@ -529,6 +546,7 @@ class Typist(private val host: KeyHost) {
     fun start(info: EditorInfo) {
         editor = info
         lastWord = null
+        wordBeforeLast = null
         shift = Shift.OFF
         word.clear()
         phantomSpace = false
@@ -584,6 +602,7 @@ class Typist(private val host: KeyHost) {
             if (ic.getTextBeforeCursor(1, 0)?.toString() == " ") ic.deleteSurroundingText(1, 0)
             ic.commitText("$t ", 1)
             lastWord = null
+            wordBeforeLast = null
             // "word!! " and "word... " keep hugging the word.
             smartSpace = t[0] in "!?."
             if (fixed != null) undo = Triple(fixed.first, fixed.second, "$t ")
@@ -605,7 +624,7 @@ class Typist(private val host: KeyHost) {
             }
         }
         ic.commitText(t, 1)
-        if (t != " ") lastWord = null
+        if (t != " ") { lastWord = null; wordBeforeLast = null }
         undo = if (fixed != null && ender) Triple(fixed.first, fixed.second, t) else null
         lastSpace = if (t == " ") now else 0
         // A space straight after a word: punctuation next tucks in against the word, like Gboard.
@@ -670,10 +689,16 @@ class Typist(private val host: KeyHost) {
     /** What was typed for [lastWord] (before any fix), so it can get a second look. */
     private var lastTyped: String? = null
 
+    /** The word before [lastWord], for learning three-word phrases. */
+    private var wordBeforeLast: String? = null
+
     /** [w] went in: remember the pair it makes with the word before. */
     private fun followed(w: String) {
         val prev = lastWord
         if (prev != null && learning && words?.learnPair(prev, w) == true) pairsChanged = true
+        val first = wordBeforeLast
+        if (first != null && prev != null && learning && words?.learnPhrase(first, prev, w) == true) pairsChanged = true
+        wordBeforeLast = prev
         lastWord = w
         lastTyped = null
     }
@@ -743,6 +768,7 @@ class Typist(private val host: KeyHost) {
         } else if (wipeEnd >= 0) ic.setSelection(wipeEnd, wipeEnd)
         wipeEnd = -1
         lastWord = null
+        wordBeforeLast = null
         lastTyped = null
         undo = null
         recap()
@@ -756,6 +782,7 @@ class Typist(private val host: KeyHost) {
         word.clear()
         swipeAlts = emptyList()
         lastWord = null
+        wordBeforeLast = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -767,6 +794,7 @@ class Typist(private val host: KeyHost) {
         val ic = host.connection() ?: return
         lastSpace = 0
         lastWord = null
+        wordBeforeLast = null
         phantomSpace = false
         smartSpace = false
         if (this.word.isNotEmpty()) {
@@ -816,6 +844,7 @@ class Typist(private val host: KeyHost) {
         lastSpace = 0
         finishWord(autocorrect = true)
         lastWord = null
+        wordBeforeLast = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -846,6 +875,7 @@ class Typist(private val host: KeyHost) {
             if (kept.any { it }) onLearned?.invoke()
         }
         lastWord = null
+        wordBeforeLast = null
         lastTyped = null
         refreshBar()
         return true
@@ -862,6 +892,7 @@ class Typist(private val host: KeyHost) {
             ic.commitText(" $emoji ", 1)
             undo = null
             lastWord = null
+            wordBeforeLast = null
             lastTyped = null
             phantomSpace = false
             smartSpace = false
@@ -898,6 +929,7 @@ class Typist(private val host: KeyHost) {
         swipeAlts = emptyList()
         undo = null
         lastWord = null
+        wordBeforeLast = null
         ic.commitText(text, 1)
         if (shift == Shift.ONCE) shift = Shift.OFF
         recap()
@@ -993,6 +1025,15 @@ class Typist(private val host: KeyHost) {
         return contextOf(t, needGap = true)
     }
 
+    /** The word before [prev] in the box, when they're plain words with just a space between. */
+    internal fun wordBefore(prev: String): String? {
+        if (prev == ".") return null
+        val before = textBefore(80) ?: return null
+        val t = (if (word.isNotEmpty() && before.endsWith(word)) before.dropLast(word.length) else before).trimEnd()
+        if (!t.endsWith(prev)) return null
+        return Regex("([A-Za-z']+) $").find(t.dropLast(prev.length))?.groupValues?.get(1)
+    }
+
     /** For a swipe: the word it comes after, counting a word still being typed or just swiped in. */
     fun prevForNewWord(): String? {
         if (word.isNotEmpty()) return word.toString()
@@ -1017,7 +1058,7 @@ class Typist(private val host: KeyHost) {
         // An empty box keeps the strip's emoji, GIF and clipboard buttons.
         if (textBefore(1).isNullOrEmpty()) return emptyList()
         val prev = prevWord() ?: return emptyList()
-        return w.predict(prev, 3).map {
+        return w.predict(prev, 3, wordBefore(prev)).map {
             when (shift) {
                 Shift.LOCK -> it.uppercase()
                 Shift.ONCE -> it.replaceFirstChar { c -> c.uppercase() }
@@ -1046,6 +1087,7 @@ class Typist(private val host: KeyHost) {
         val ic = host.connection() ?: return
         if (word.isNotEmpty()) finishWord(autocorrect = false)
         lastWord = null
+        wordBeforeLast = null
         phantomSpace = false
         smartSpace = false
         undo = null
@@ -1074,6 +1116,7 @@ class Typist(private val host: KeyHost) {
         val ic = host.connection() ?: return
         if (word.isNotEmpty()) finishWord(autocorrect = false)
         lastWord = null
+        wordBeforeLast = null
         lastTyped = null
         phantomSpace = false
         smartSpace = false
@@ -1466,7 +1509,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     private fun readPrefs() {
         val p = Prefs(context)
-        look = p.kbLook
+        look = KeyboardLooks.resolve(p.kbLook, p.dockStyle)
         haptic = p.kbHaptic
         sounds = p.kbSounds
         popups = p.kbPopups
@@ -1533,7 +1576,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (searching) { searching = false; typist.start(realEditor) }
         press?.let { cancelTimers() }
         press = null
-        preview.dismiss()
+        preview.close()
         typist.abandonWord()
         invalidate()
     }
@@ -2843,12 +2886,15 @@ class KeyPreview(private val context: Context) {
     private var pal: KeyboardLooks.Palette? = null
     private var rowH = 0
     private var single = true
+    private var shownX = 0
+    private var shownY = 0
 
     private val view = object : View(context) {
         private val paint = Paint()
         private val text = Paint().apply { isAntiAlias = true; typeface = Pixel.font(context); textAlign = Paint.Align.CENTER }
         override fun onDraw(canvas: Canvas) {
             val p = pal ?: return
+            if (alts.isEmpty()) return
             val b = maxOf(1, Pixel.block(context).roundToInt()).toFloat()
             val w = width.toFloat()
             val h = height.toFloat()
@@ -2895,12 +2941,16 @@ class KeyPreview(private val context: Context) {
             board.getLocationInWindow(loc)
             val x = loc[0] + leftInBoard.toInt()
             val y = loc[1] + top.toInt()
-            if (popup.isShowing) popup.update(x, y, w, h)
+            if (popup.isShowing) {
+                if (x != shownX || y != shownY || w != popup.width || h != popup.height) popup.update(x, y, w, h)
+            }
             else {
                 popup.width = w
                 popup.height = h
                 popup.showAtLocation(board, Gravity.NO_GRAVITY, x, y)
             }
+            shownX = x
+            shownY = y
             view.invalidate()
         } catch (e: Exception) {
             // No window to show it in (yet): typing works without it.
@@ -2919,8 +2969,28 @@ class KeyPreview(private val context: Context) {
         view.invalidate()
     }
 
+    /**
+     * Between presses the bubble's window stays up, just blank: adding and removing a window on
+     * every key is what made fast typing stutter. It really goes after a moment of no typing.
+     */
     fun dismiss() {
+        if (alts.isEmpty()) return
         alts = emptyList()
+        view.invalidate()
+        view.removeCallbacks(closeLater)
+        view.postDelayed(closeLater, LINGER_MS)
+    }
+
+    /** Take the bubble's window down now: the keyboard is going away. */
+    fun close() {
+        alts = emptyList()
+        view.removeCallbacks(closeLater)
         try { if (popup.isShowing) popup.dismiss() } catch (e: Exception) {}
+    }
+
+    private val closeLater = Runnable { if (alts.isEmpty()) close() }
+
+    companion object {
+        const val LINGER_MS = 1500L
     }
 }

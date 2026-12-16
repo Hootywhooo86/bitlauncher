@@ -630,6 +630,10 @@ class SettingsActivity : Activity() {
             body.addView(choice(l.name.uppercase(), prefs.kbLook == l.key) { changed { prefs.kbLook = l.key } }.full())
             body.addView(note(l.about))
         }
+        if (prefs.kbLook == "dock") {
+            val now = KeyboardLooks.look(KeyboardLooks.resolve("dock", prefs.dockStyle)).name
+            body.addView(note("With your dock as it is, that's $now. Change the dock in Home Screen and the keyboard follows."))
+        }
         if (prefs.kbLook == "custom") {
             body.addView(note("Tap a part to pick its colour."))
             val cols = prefs.kbColors ?: KeyboardLooks.defaults(accent)
