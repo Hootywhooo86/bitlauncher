@@ -69,6 +69,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("lockScreen", false)
         set(v) = sp.edit().putBoolean("lockScreen", v).apply()
 
+    /**
+     * Google's lock screen became the default in 0.47. Phones that had the pixel one on are moved
+     * over once; turning it back on afterwards sticks.
+     */
+    fun moveToGoogleLockOnce() {
+        if (sp.getBoolean("googleLockDefault", false)) return
+        sp.edit().putBoolean("googleLockDefault", true).putBoolean("lockScreen", false).apply()
+    }
+
     /** Seconds the pixel lock screen stays lit with nothing touched before the screen goes off. */
     var lockTimeout: Int
         get() = sp.getInt("lockTimeout", 10)

@@ -248,7 +248,7 @@ class SettingsActivity : Activity() {
         Page("KEYBOARD", "The pixel keyboard: looks, buzz and clicks.") { keyboardPage(it) },
         Page("SOUNDS & HAPTICS", "Ringtones, chimes and buzzes.") { soundPage(it) },
         Page("ALL SWITCHES", "Every on and off switch, together.") { switchesPage(it) },
-        Page("LOCK & NOTIFICATIONS", "Pixel lock screen, dots and notification access.") { notifyPage(it) },
+        Page("LOCK & NOTIFICATIONS", "Google's lock screen with your pixel scene, dots, notification access.") { notifyPage(it) },
         Page("ACCOUNT & BACKUP", "Your 128bit account, backups and about.") { accountPage(it) },
     )
 
@@ -763,7 +763,43 @@ class SettingsActivity : Activity() {
     }
 
     private fun notifyPage(accent: Int) {
+        lockSection(accent)
         notificationSection(accent)
+        if (prefs.lockScreen) pixelLockSection(accent)
+    }
+
+    /**
+     * Which lock screen. Google's is the default and the one we recommend: it's the phone's own,
+     * so fingerprint, PIN, calls, alarms and the always-on display all just work. bitlauncher dresses
+     * it in the pixel scene. The pixel lock screen is an extra drawn over the top of Google's.
+     */
+    private fun lockSection(accent: Int) {
+        section("LOCK SCREEN")
+        row(listOf(
+            choice("GOOGLE'S", !prefs.lockScreen) { changed { prefs.lockScreen = false } },
+            choice("PIXEL (EXTRA)", prefs.lockScreen) { changed { prefs.lockScreen = true } },
+        ))
+        if (!prefs.lockScreen) {
+            body.addView(note("Recommended. Your phone's own lock screen, always-on display and notifications, with nothing drawn over them, so fingerprint, calls, alarms and battery all work the way Google built them."))
+            toggleRow("Pixel scene as its wallpaper", "Puts bitlauncher's pixel scene behind Google's clock, kept in step with the time of day and weather. Your home wallpaper isn't touched.", prefs.lockWallpaper) { v ->
+                changed { prefs.lockWallpaper = v }
+                if (!v) LockWallpaper.clear(this)
+            }
+            body.addView(Pixel.button(this, "GOOGLE'S LOCK SCREEN SETTINGS", accent) {
+                try {
+                    startActivity(Intent("android.settings.LOCK_SCREEN_SETTINGS"))
+                } catch (e: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+                    } catch (e2: Exception) {
+                        Pixel.say(this, "Open Settings, then Display, then Lock screen.")
+                    }
+                }
+            }.full())
+            body.addView(note("That's where its clock style, always-on display and lock screen notifications are set. Double-tap to lock still works while bitlauncher is on in Accessibility."))
+        } else {
+            body.addView(note("A pixel clock and your notifications, drawn in front of Google's lock screen. Swipe up to unlock with your own PIN, pattern or fingerprint. Android doesn't let any app replace the lock screen itself, so Google's can still peek through now and then."))
+        }
     }
 
     private fun accountPage(accent: Int) {
@@ -887,18 +923,17 @@ class SettingsActivity : Activity() {
         }
         if (prefs.popups != "off") body.addView(note("Never two at once: when Android pops a notification up itself, bitlauncher stays out of the way. To get the pixel pop-up for an app instead, turn off \"Pop on screen\" for that app in Android's notification settings. Never while the phone is locked or on Do Not Disturb."))
 
-        section("LOCK SCREEN")
-        if (prefs.lockScreen && LockFixes.systemShowsLockNotifications(this)) {
+    }
+
+    /** Settings for the pixel lock screen, only shown while it's on. */
+    private fun pixelLockSection(accent: Int) {
+        section("PIXEL LOCK SCREEN")
+        if (LockFixes.systemShowsLockNotifications(this)) {
             body.addView(note("Google's lock screen is still showing notifications too, so you can see them twice when it peeks through. Turn them off there; the pixel lock screen keeps showing yours."))
             body.addView(Pixel.button(this, "HIDE GOOGLE'S LOCK SCREEN NOTIFICATIONS", accent) { LockFixes.openLockNotificationSettings(this) }.full())
         }
         LockFixes.pinPadReport(this)?.let { body.addView(note(it)) }
-        body.addView(note("A pixel clock and your notifications, shown in front of your phone's lock screen. Swipe up to unlock with your own PIN, pattern or fingerprint. It never replaces them."))
-        row(listOf(
-            choice("ON", prefs.lockScreen) { changed { prefs.lockScreen = true } },
-            choice("OFF", !prefs.lockScreen) { changed { prefs.lockScreen = false } },
-        ))
-        if (prefs.lockScreen) {
+        run {
             if (!LockService.isEnabled(this)) {
                 body.addView(note("One more step, or it won't show: Android only lets bitlauncher open its lock screen when the screen turns off if bitlauncher is on in Accessibility. It reads nothing on screen; the same switch powers double-tap to lock."))
                 body.addView(note("If Android says the setting is restricted: open App info for bitlauncher, tap the ⋮ menu, choose \"Allow restricted settings\", then try again."))

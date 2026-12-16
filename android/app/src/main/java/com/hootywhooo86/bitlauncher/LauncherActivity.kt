@@ -112,6 +112,7 @@ class LauncherActivity : Activity() {
         Pixel.load(this)
         prefs = Prefs(this)
         prefs.firstSeen // the first run is remembered from now on
+        prefs.moveToGoogleLockOnce()
         IconStyles.current = prefs.iconStyle
         IconStyles.accent = prefs.accent
         IconStyles.tile = prefs.iconTile

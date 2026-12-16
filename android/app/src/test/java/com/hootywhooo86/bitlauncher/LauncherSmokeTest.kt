@@ -192,6 +192,7 @@ class LauncherSmokeTest {
     fun settingsOffersLockScreenAndNotificationAccess() {
         val root = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "LOCK & NOTIFICATIONS")).setup().get().window.decorView
         assertTrue(hasVisibleText(root, "LOCK SCREEN"))
+        assertTrue(hasVisibleText(root, "GOOGLE'S LOCK SCREEN SETTINGS"))
         assertTrue(hasVisibleText(root, "ALLOW NOTIFICATION ACCESS"))
         assertTrue(hasVisibleText(Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "LOOK")).setup().get().window.decorView, "ANIMATIONS"))
     }
