@@ -87,6 +87,222 @@ got: it a to
 fix: the it this
 make: it the sure
 know: what how if
+.: I the it what how can do thanks hey yeah ok we you
+a: lot little bit few good new great
+about: it to the that you
+after: the work school that
+again: and
+all: the of good right day
+almost: done there
+already: done
+also: I the
+always: been
+am: going not so
+an: hour
+and: I the then it you we
+any: time way more
+anyone: else
+anything: else
+around: the
+as: well soon a
+ask: you him her
+at: the home work least all
+awesome: thanks
+back: to home in
+bad: day
+be: there home back a able fine
+because: I it of
+been: a so
+before: the you
+best: friend
+better: than now
+big: deal
+bit: of more
+bring: it the
+busy: today
+but: I it the not
+by: the
+call: me you
+came: back out
+can: you I we be
+can't: wait believe
+come: on over back
+coming: over to
+cool: thanks
+could: you be
+day: off
+did: you it
+didn't: know
+do: you it that we
+does: it
+doesn't: matter
+don't: know think have want worry
+done: with
+down: to
+each: other
+eat: dinner
+even: though
+ever: since
+every: day time
+excited: for
+feel: like better
+feeling: better
+find: out
+for: the you sure me a
+free: time
+from: the work
+fun: time
+get: home there it the back to
+getting: ready
+give: me
+go: to home out
+going: to on
+gonna: be
+good: morning night luck day time job
+got: it a to home
+great: day time job
+guess: so
+had: a to fun
+happy: birthday new to
+has: been a
+have: a to fun you been
+haven't: seen
+he: is was said
+hear: from that
+heard: that
+help: me with
+her: to
+here: is
+hey: how what
+him: to
+his: way
+home: now soon
+hope: you it so
+hour: or
+how: are about is was much long
+I'd: love like
+I'll: be see let call text
+I'm: going not so on at just sure in good
+I've: been got
+if: you I it
+in: the a my an
+is: it a the not going that
+isn't: it
+it: is was works
+it's: a not ok so
+just: want need got wanted
+keep: going
+kind: of
+know: what how if
+last: night week time
+later: today
+let: me us you know
+let's: go do
+like: a the to that
+little: bit
+look: at like
+looking: forward for
+lot: of
+love: you it this
+lunch: today
+make: it the sure
+me: know to and
+miss: you
+more: than
+morning: babe
+much: better
+my: way phone mom dad house car
+need: to a you
+never: mind
+next: week time
+nice: to
+night: babe
+no: problem worries way
+not: sure yet a
+now: I
+of: the my it course
+off: to work
+oh: my no
+ok: I
+on: my the it
+one: of more
+or: not something
+our: way
+out: of
+over: there
+pick: up you
+please: help let
+ready: to for
+really: good
+right: now
+said: that
+same: time
+see: you it what
+sent: you
+should: be have
+so: much good I
+some: time
+something: else
+soon: as
+sorry: I about
+sounds: good like
+start: with
+still: at
+sure: thing
+take: care a
+talk: to soon later
+tell: me
+text: me you
+thank: you
+thanks: for so
+that: is was
+that's: what so a
+the: same best first other way last
+them: to
+then: I we
+there: is are
+they: are were
+thing: is
+think: so it about
+this: is weekend morning
+time: to
+to: the be go do get see
+today: is
+together: soon
+tomorrow: morning night
+tonight: babe
+too: much
+trying: to
+turn: on off
+up: to
+us: to
+very: much
+wait: for
+want: to you it
+wanted: to
+was: a so going
+way: to home
+we: are can should have
+weekend: was
+well: I
+were: you
+what: are is time do about
+what's: up going
+when: you I
+where: are is
+which: one
+who: is
+why: is are
+will: be you
+with: you the me
+work: today tomorrow
+worry: about
+would: be you love
+yeah: I
+yes: I
+you: are have can know want guys
+your: way phone
+you're: welcome
 """.strip().splitlines()
 
 
@@ -147,7 +363,7 @@ def main(gut):
     # Everyday pairs go to the top: each counts as a fifth of everything seen after the word.
     for line in MODERN:
         x, ys = line.split(":")
-        x = known(x.strip())
+        x = "." if x.strip() == "." else known(x.strip())
         if not x:
             continue
         total, best = out.get(x, (100, {}))

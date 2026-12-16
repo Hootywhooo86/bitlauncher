@@ -8,7 +8,7 @@ import org.json.JSONObject
 class Prefs(context: Context) {
     companion object {
         const val PRIVATE_FILE = "keyboardPrivate"
-        val PRIVATE_KEYS = listOf("kbLearned", "kbPairs", "kbGifKey", "kbKlipyKey", "kbKlipyCustomer")
+        val PRIVATE_KEYS = listOf("kbLearned", "kbPairs", "kbGifKey", "kbKlipyKey", "kbKlipyCustomer", "kbAim")
     }
 
     private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -298,6 +298,18 @@ class Prefs(context: Context) {
     var kbTrail: Boolean
         get() = sp.getBoolean("kbTrail", true)
         set(v) = sp.edit().putBoolean("kbTrail", v).apply()
+    /** After a correction, the strip shows what you typed, one tap to put it back. */
+    var kbUndoChip: Boolean
+        get() = sp.getBoolean("kbUndoChip", true)
+        set(v) = sp.edit().putBoolean("kbUndoChip", v).apply()
+    /** Where your thumbs land on each key (see KeyAim). Phone only, out of backups. */
+    var kbAim: String
+        get() = mine.getString("kbAim", "") ?: ""
+        set(v) = mine.edit().putString("kbAim", v).apply()
+    /** Learn where your thumbs land on each key and move the keys' touch areas to match. */
+    var kbTouchLearn: Boolean
+        get() = sp.getBoolean("kbTouchLearn", true)
+        set(v) = sp.edit().putBoolean("kbTouchLearn", v).apply()
     var kbPredict: Boolean
         get() = sp.getBoolean("kbPredict", true)
         set(v) = sp.edit().putBoolean("kbPredict", v).apply()
@@ -584,6 +596,8 @@ class Prefs(context: Context) {
         .put("kbPixelEmoji", kbPixelEmoji)
         .put("kbSplit", kbSplit)
         .put("kbSplitRepeat", kbSplitRepeat)
+        .put("kbUndoChip", kbUndoChip)
+        .put("kbTouchLearn", kbTouchLearn)
         .put("kbGifProvider", kbGifProvider)
         .put("kbColors", kbColors?.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() } ?: "")
         .put("homeSearchBar", homeSearchBar)
@@ -665,6 +679,8 @@ class Prefs(context: Context) {
         kbPixelEmoji = o.optBoolean("kbPixelEmoji", kbPixelEmoji)
         kbSplit = o.optString("kbSplit", kbSplit)
         kbSplitRepeat = o.optBoolean("kbSplitRepeat", kbSplitRepeat)
+        kbUndoChip = o.optBoolean("kbUndoChip", kbUndoChip)
+        kbTouchLearn = o.optBoolean("kbTouchLearn", kbTouchLearn)
         kbGifProvider = o.optString("kbGifProvider", kbGifProvider)
         o.optString("kbColors", "").split(',').mapNotNull { it.toLongOrNull()?.toInt() }.takeIf { it.size == 5 }?.let { kbColors = it.toIntArray() }
         homeSearchBar = o.optBoolean("homeSearchBar", homeSearchBar)

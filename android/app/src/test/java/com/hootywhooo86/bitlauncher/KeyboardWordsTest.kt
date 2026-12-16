@@ -120,6 +120,11 @@ class KeyboardWordsTest {
         assertEquals("in", list.reconsider("it", "jn", "jn", "the"))
         // Fixed to the wrong word, then the next word says which.
         assertEquals("how", list.reconsider(".", "hiw", "his", "are"))
+        assertEquals("go", list.reconsider(".", "og", "of", "to"))
+        assertEquals("get", list.reconsider(".", "ger", "her", "the"))
+        // "and", "of" and friends follow anything: no evidence. A much rarer word never wins.
+        assertNull(list.reconsider(".", "geg", "get", "and"))
+        assertEquals("got", list.reconsider(".", "fot", "for", "to")) // "got to", not "foot to"
         // Nothing to change when the pair is fine.
         assertNull(list.reconsider("the", "car", "car", "is"))
         assertNull(list.reconsider("a", "lot", "lot", "of"))
@@ -197,7 +202,7 @@ class KeyboardWordsTest {
         assertEquals(0f, list.context(null, "you"), 0f)
         assertEquals("you", list.complete("y", 3, "see").first())
         assertEquals("morning", list.complete("mo", 3, "good").first())
-        assertEquals(listOf("I", "the", "he"), list.predict(".", 3))
+        assertEquals(listOf("I", "the", "it"), list.predict(".", 3))
         // Pairs you use count too.
         val l = WordList(listOf("hockey" to 10f, "tonight" to 9f, "today" to 9.5f))
         assertEquals("today", l.complete("to", 1, "hockey").single())

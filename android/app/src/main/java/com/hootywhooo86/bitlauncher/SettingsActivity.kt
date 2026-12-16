@@ -65,7 +65,8 @@ class SettingsActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != null) openPage(null) else @Suppress("DEPRECATION") super.onBackPressed()
+        if (page == WORDS_PAGE) openPage("KEYBOARD")
+        else if (page != null) openPage(null) else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun openPage(title: String?) {
@@ -106,6 +107,12 @@ class SettingsActivity : Activity() {
         sections.clear()
         val accent = prefs.accent
         val open = pages.firstOrNull { it.title == page }
+        if (page == WORDS_PAGE) {
+            body.addView(Pixel.button(this, "< KEYBOARD", accent) { openPage("KEYBOARD") }.full())
+            body.addView(Pixel.label(this, WORDS_PAGE, 16f, accent).apply { setPadding(0, Pixel.dpi(context, 16), 0, 0) })
+            wordsPage(accent)
+            return
+        }
 
         if (open == null) {
             body.addView(Pixel.label(this, "BITLAUNCHER", 18f, accent))
@@ -125,6 +132,63 @@ class SettingsActivity : Activity() {
     }
 
     private class Page(val title: String, val about: String, val build: (Int) -> Unit)
+
+    /** Your words: what the keyboard learned from you, to look over, forget or add to. */
+    private fun wordsPage(accent: Int) {
+        // The keyboard saves what it learns as it goes, so the saved list is the whole story.
+        val learned = prefs.kbLearned.toMutableMap()
+        fun save(m: Map<String, Int>) {
+            prefs.kbLearned = m
+            WordList.peek()?.setLearned(m)
+            render()
+        }
+        body.addView(note("Words the keyboard didn't know that you've typed. A word becomes yours after ${WordList.KEEP} uses, or straight away when you undo a correction or add it here. Yours are never corrected and show up in suggestions. Kept on this phone only."))
+        section("ADD A WORD")
+        val box = android.widget.EditText(this).apply {
+            hint = "A name, a nickname, slang"
+            setHintTextColor(Pixel.MUTED)
+            setTextColor(Pixel.INK)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED, shadow = false)
+            val p = Pixel.dpi(context, 10)
+            setPadding(p, p, p, p)
+        }
+        body.addView(box, LinearLayout.LayoutParams(-1, -2))
+        body.addView(Pixel.button(this, "ADD", accent) {
+            val w = box.text.toString().trim()
+            when {
+                w.isEmpty() -> Pixel.say(this, "Type a word first.")
+                w.any { !it.isLetter() && it != '\'' } || w.length < 2 -> Pixel.say(this, "Letters only, two or more.")
+                else -> { save(learned + (w to maxOf(WordList.KEEP, learned[w] ?: 0))); Pixel.say(this, "Added \u201C$w\u201D.") }
+            }
+        }.full())
+        val mine = learned.filter { it.value >= WordList.KEEP }.toList().sortedBy { it.first.lowercase() }
+        val learning = learned.filter { it.value < WordList.KEEP }.toList().sortedByDescending { it.second }
+        section("YOUR WORDS (${mine.size})")
+        if (mine.isEmpty()) body.addView(note("None yet."))
+        for ((w, n) in mine) wordRow(w, "used $n times", "FORGET", accent) { save(learned - w) }
+        section("STILL LEARNING (${learning.size})")
+        body.addView(note("Typed fewer than ${WordList.KEEP} times, so they could be slips: these still get corrected. KEEP makes one yours now."))
+        if (learning.isEmpty()) body.addView(note("Nothing waiting."))
+        for ((w, n) in learning.take(200)) wordRow(w, if (n == 1) "once" else "$n times", "KEEP", accent) { save(learned + (w to WordList.KEEP)) }
+        if (learning.isNotEmpty()) body.addView(Pixel.button(this, "FORGET ALL STILL LEARNING", accent) { save(learned.filter { it.value >= WordList.KEEP }) }.full())
+    }
+
+    private fun wordRow(word: String, about: String, action: String, accent: Int, run: () -> Unit) {
+        body.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val pad = Pixel.dpi(context, 6)
+            setPadding(0, pad, 0, pad)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply { text = word; setTextColor(Pixel.INK); textSize = 16f })
+                addView(TextView(context).apply { text = about; setTextColor(Pixel.MUTED); textSize = 12f })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Pixel.button(context, action, accent) { run() })
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
 
 
     private val pages = listOf(
@@ -549,6 +613,9 @@ class SettingsActivity : Activity() {
         toggleRow("Autocorrect", "Fixes a typo when you press space. Press delete straight after to undo it, and it learns that word.", prefs.kbAutocorrect) { v -> changed { prefs.kbAutocorrect = v } }
         toggleRow("Next-word prediction", "After a space, three words that usually come next. Tap one to put it in.", prefs.kbPredict) { v -> changed { prefs.kbPredict = v } }
         toggleRow("Learn from my typing", "New words like names, and which two words you often put together, so predictions fit you. Pairs of words only, never whole sentences, nothing from password boxes. Kept on this phone, left out of backups.", prefs.kbLearn) { v -> changed { prefs.kbLearn = v } }
+        toggleRow("Undo chip", "After a correction, what you typed waits on the strip: one tap puts it back and keeps it as a word.", prefs.kbUndoChip) { v -> changed { prefs.kbUndoChip = v } }
+        toggleRow("Learn my aim", "Learns where your thumbs actually land on each key, folded and unfolded, and quietly moves the keys' touch areas to match. Kept on this phone only.", prefs.kbTouchLearn) { v -> changed { prefs.kbTouchLearn = v } }
+        body.addView(Pixel.button(this, "YOUR WORDS (${prefs.kbLearned.count { it.value >= WordList.KEEP }})", accent) { openPage(WORDS_PAGE) }.full())
         val learned = prefs.kbLearned.size + prefs.kbPairs.size
         if (learned > 0) body.addView(Pixel.button(this, "FORGET WHAT IT LEARNED ($learned)", accent) {
             changed {
@@ -558,6 +625,11 @@ class SettingsActivity : Activity() {
                 WordList.peek()?.setPairs(emptyMap())
             }
             Pixel.say(this, "Forgot everything the keyboard learned.")
+        }.full())
+        val aimTaps = KeyAim.fromJson(prefs.kbAim).taps()
+        if (aimTaps > 0) body.addView(Pixel.button(this, "FORGET MY AIM ($aimTaps TAPS)", accent) {
+            changed { prefs.kbAim = "" }
+            Pixel.say(this, "Forgot where you tap. It starts learning again.")
         }.full())
         body.addView(note("English only for now. Word help switches itself off in password, email, web address and number boxes."))
 
@@ -1416,6 +1488,7 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
+        const val WORDS_PAGE = "YOUR WORDS"
         private const val REQ_CONTACTS = 24
         private const val REQ_FILES = 41
         private const val REQ_LOCATION = 25

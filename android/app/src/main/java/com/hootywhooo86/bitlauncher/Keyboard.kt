@@ -354,6 +354,8 @@ class Typist(private val host: KeyHost) {
     var correct = true
     var learn = true
     var predict = true
+    /** After a correction, the strip offers what you typed, one tap to put it back. */
+    var undoChip = true
     /** True while the strip has something better to show between words (a fresh copy to paste). */
     var stripBusy: () -> Boolean = { false }
     /** The word just finished, for learning which words you put together. Null after punctuation. */
@@ -380,6 +382,9 @@ class Typist(private val host: KeyHost) {
     var barPick = -1
         private set
     var barFix = false
+        private set
+    /** The strip's first cell is an undo chip: what you typed before the last correction. */
+    var barUndo = false
         private set
 
     val field get() = KeyLayouts.field(editor)
@@ -586,21 +591,8 @@ class Typist(private val host: KeyHost) {
             recap()
             return
         }
-        undo?.let { (typed, fixed, sep) ->
-            undo = null
-            // Backspace straight after a correction puts back what you typed, and remembers it.
-            if (ic.getTextBeforeCursor(fixed.length + sep.length, 0)?.toString() == fixed + sep) {
-                ic.deleteSurroundingText(fixed.length + sep.length, 0)
-                ic.commitText(typed, 1)
-                // Putting back what you typed means you meant it: it's a word from now on.
-                if (learn) {
-                    val kept = typed.split(' ').map { words?.keep(it) == true }
-                    if (kept.any { it }) onLearned?.invoke()
-                }
-                refreshBar()
-                return
-            }
-        }
+        // Backspace straight after a correction puts back what you typed, and remembers it.
+        if (undoFix(keepEnding = false)) return
         if (!ic.getSelectedText(0).isNullOrEmpty()) {
             ic.commitText("", 1)
         } else {
@@ -649,9 +641,34 @@ class Typist(private val host: KeyHost) {
         refreshBar()
     }
 
+    /**
+     * Put back what you typed in place of the last correction. [keepEnding] keeps the space or
+     * punctuation after it (the strip's undo chip); backspace drops it. False if there's nothing to undo.
+     */
+    private fun undoFix(keepEnding: Boolean): Boolean {
+        val ic = host.connection() ?: return false
+        val (typed, fixed, sep) = undo ?: return false
+        undo = null
+        if (ic.getTextBeforeCursor(fixed.length + sep.length, 0)?.toString() != fixed + sep) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(fixed.length + sep.length, 0)
+        ic.commitText(if (keepEnding) typed + sep else typed, 1)
+        ic.endBatchEdit()
+        // Putting back what you typed means you meant it: it's a word from now on.
+        if (learn) {
+            val kept = typed.split(' ').map { words?.keep(it) == true }
+            if (kept.any { it }) onLearned?.invoke()
+        }
+        lastWord = null
+        lastTyped = null
+        refreshBar()
+        return true
+    }
+
     /** A word from the suggestion strip: in it goes, with a space after. */
     fun pick(i: Int) {
         val ic = host.connection() ?: return
+        if (i == 0 && barUndo) { undoFix(keepEnding = true); return }
         val choice = bar.getOrNull(i) ?: return
         if (word.isEmpty() && swipeAlts.isEmpty() && phantomSpace) ic.commitText(" ", 1)
         val typed = word.toString()
@@ -715,6 +732,7 @@ class Typist(private val host: KeyHost) {
 
     fun refreshBar() {
         val w = words
+        barUndo = false
         if (!wordHelp || w == null) { bar = emptyList(); barPick = -1; barFix = false; return }
         if (swipeAlts.isNotEmpty()) {
             bar = arrange(swipeAlts.take(3))
@@ -723,7 +741,12 @@ class Typist(private val host: KeyHost) {
             return
         }
         if (word.isEmpty()) {
-            bar = arrange(predictions())
+            val fixed = undo
+            bar = if (fixed != null && undoChip) {
+                // Just corrected: offer what you typed first, then the usual next words.
+                barUndo = true
+                listOf(fixed.first) + arrange(predictions().take(2))
+            } else arrange(predictions())
             barPick = -1
             barFix = false
             return
@@ -934,6 +957,9 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     private var trail = true
     private var colours: IntArray? = null
     private var split = "auto"
+    /** Where you land on each key (read before init runs readPrefs). */
+    internal var aim = KeyAim()
+    private var learnAim = true
     private var splitRepeat = true
     private var clipboard = true
     private var pixelEmoji = true
@@ -995,6 +1021,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         typist.correct = p.kbAutocorrect
         typist.learn = p.kbLearn
         typist.predict = p.kbPredict
+        typist.undoChip = p.kbUndoChip
+        learnAim = p.kbTouchLearn
+        // Reload unless there are taps not saved yet (saved each time the keyboard goes away).
+        if (!aim.changed) aim = KeyAim.fromJson(if (learnAim) p.kbAim else "")
         swipe = p.kbSwipe
         trail = p.kbTrail
         colours = p.kbColors
@@ -1029,6 +1059,10 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (typist.pairsChanged) {
             typist.words?.let { Prefs(context).kbPairs = it.learnedPairs() }
             typist.pairsChanged = false
+        }
+        if (aim.changed) {
+            Prefs(context).kbAim = aim.toJson()
+            aim.changed = false
         }
         if (searching) { searching = false; typist.start(realEditor) }
         press?.let { cancelTimers() }
@@ -1141,6 +1175,46 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         placed = out
     }
 
+    // ------------------------------------------------------------------ aim
+
+    /** Which board shape your aim is learned for: split or not, and how wide, in 50dp steps. */
+    internal fun aimShape(): String = "${if (splitNow()) "split" else "one"}-${(width / resources.displayMetrics.density / 50).toInt() * 50}"
+
+    private fun aimable(p: Placed) = p.key.kind == KeyKind.CHAR && p.key.text.length == 1 && p.key.text[0].isLetter() && typist.mode == KeyLayouts.Mode.LETTERS
+
+    /**
+     * The key a touch means: where it landed, unless your learned aim says a neighbouring letter's
+     * middle is nearer to where you usually hit it.
+     */
+    private fun aimedHit(x: Float, y: Float): Placed? {
+        val base = hit(x, y) ?: return null
+        if (!learnAim || !aimable(base)) return base
+        val shape = aimShape()
+        var best = base
+        var bestD = Float.MAX_VALUE
+        var anyLearned = false
+        for (p in placed) {
+            if (!aimable(p)) continue
+            val w = p.draw.width()
+            val h = p.draw.height()
+            if (x < p.hit.left - w || x > p.hit.right + w || y < p.hit.top - h || y > p.hit.bottom + h) continue
+            val o = aim.offset(shape, p.key.text[0].lowercaseChar())
+            if (o != null) anyLearned = true
+            val cx = p.draw.centerX() + (o?.first ?: 0f) * w
+            val cy = p.draw.centerY() + (o?.second ?: 0f) * h
+            val d = ((x - cx) / w).let { it * it } + ((y - cy) / h).let { it * it }
+            if (d < bestD) { bestD = d; best = p }
+        }
+        return if (anyLearned) best else base
+    }
+
+    /** A letter tapped (not slid to, held or swiped): note where on it the finger landed. */
+    private fun noteAim(p: Press) {
+        if (!learnAim || p.placed !== p.start || !aimable(p.placed)) return
+        val r = p.placed.draw
+        aim.record(aimShape(), p.placed.key.text[0].lowercaseChar(), (p.downX - r.centerX()) / r.width(), (p.downY - r.centerY()) / r.height())
+    }
+
     private fun hit(x: Float, y: Float): Placed? = placed.firstOrNull { it.key.kind != KeyKind.NONE && it.hit.contains(x, y) }
         ?: placed.filter { it.key.kind != KeyKind.NONE }.minByOrNull { val dx = it.hit.centerX() - x; val dy = it.hit.centerY() - y; dx * dx + dy * dy }
 
@@ -1202,16 +1276,24 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
             val cx = r.left + cell * slot + cell / 2
             val pick = i == typist.barPick
             text.textSize = rowHeight() * 0.3f
-            var label = if (pick && typist.barFix) w else if (!pick && typist.barFix && w == typist.word.toString()) "\u201C$w\u201D" else w
+            val undoCell = i == 0 && typist.barUndo
+            var label = if (undoCell) "\u201C$w\u201D" else if (pick && typist.barFix) w else if (!pick && typist.barFix && w == typist.word.toString()) "\u201C$w\u201D" else w
             // Long words shrink a little before they lose letters.
             while (text.measureText(label) > cell - b * 6 && text.textSize > rowHeight() * 0.21f) text.textSize *= 0.92f
             while (text.measureText(label) > cell - b * 6 && label.length > 2) label = label.dropLast(2) + "\u2026"
             if (pick && words.size > 1) {
-                paint.color = withAlpha(pal.enter, if (typist.barFix) 90 else 45)
+                paint.color = withAlpha(pal.enter, if (typist.barFix) 130 else 45)
                 canvas.drawRect(r.left + cell * slot + b * 2, r.top + b, r.left + cell * (slot + 1) - b * 2, r.bottom - b, paint)
             }
-            text.color = if (pick && typist.barFix) pal.text else withAlpha(pal.text, if (pick) 255 else 190)
-            canvas.drawText(label, cx, r.centerY() + text.textSize * 0.36f, text)
+            text.color = if (pick && typist.barFix) pal.text else withAlpha(pal.text, if (pick || undoCell) 255 else 190)
+            val baseline = r.centerY() + text.textSize * 0.36f
+            canvas.drawText(label, cx, baseline, text)
+            // A fix waiting for your space, or one you can take back: a pixel underline marks it.
+            if ((pick && typist.barFix) || undoCell) {
+                val half = minOf(text.measureText(label), cell - b * 6) / 2
+                paint.color = if (undoCell) withAlpha(pal.text, 170) else pal.enter
+                canvas.drawRect(cx - half, baseline + b * 1.5f, cx + half, baseline + b * 2.5f, paint)
+            }
         }
         // Pixel dividers between the cells.
         paint.color = withAlpha(pal.text, 60)
@@ -1505,6 +1587,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
     // ------------------------------------------------------------------ touch
 
     private class Press(val id: Int, var placed: Placed, val downX: Float, val downY: Float) {
+        /** The key the finger first landed on, before any slide. */
+        val start = placed
         var held = false
         /** Where the finger has been, when a swipe could start here. */
         var path = ArrayList<Pair<Float, Float>>()
@@ -1559,7 +1643,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
 
     private fun begin(id: Int, x: Float, y: Float) {
         layoutKeys()
-        val p = hit(x, y) ?: return
+        val p = aimedHit(x, y) ?: return
         val pr = Press(id, p, x, y)
         if (p.key.kind == KeyKind.CHAR && swipe && typist.mode == KeyLayouts.Mode.LETTERS && typist.wordHelp) pr.path += x to y
         press = pr
@@ -1675,7 +1759,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (commit) when (k.kind) {
             KeyKind.CHAR -> when {
                 p.held && preview.alts.isNotEmpty() -> typist.type(preview.alts[p.altIndex.coerceIn(0, preview.alts.size - 1)])
-                !p.held -> typist.type(k.text)
+                !p.held -> { noteAim(p); typist.type(k.text) }
             }
             KeyKind.SPACE -> if (!p.dragging && !p.held) typist.type(" ")
             KeyKind.ENTER -> if (searching) endSearch(true) else typist.enter()

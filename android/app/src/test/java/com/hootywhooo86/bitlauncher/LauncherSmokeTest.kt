@@ -80,6 +80,22 @@ class LauncherSmokeTest {
     }
 
     @Test
+    fun yourWordsPageListsAndAddsWords() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = Prefs(ctx)
+        prefs.kbLearned = mapOf("Hootywhooo" to WordList.KEEP + 2, "teh" to 1)
+        val root = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, SettingsActivity.WORDS_PAGE)).setup().get().window.decorView
+        assertTrue(hasVisibleText(root, "Hootywhooo"))
+        assertTrue(hasVisibleText(root, "teh"))
+        assertTrue(hasVisibleText(root, "YOUR WORDS (1)"))
+        assertTrue(hasVisibleText(root, "STILL LEARNING (1)"))
+        val kb = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra(SettingsActivity.EXTRA_PAGE, "KEYBOARD")).setup().get().window.decorView
+        assertTrue(hasVisibleText(kb, "UNDO CHIP"))
+        assertTrue(hasVisibleText(kb, "LEARN MY AIM"))
+        prefs.kbLearned = emptyMap()
+    }
+
+    @Test
     fun homeButtonAndBackNeverLeaveOrCrash() {
         val controller = Robolectric.buildActivity(LauncherActivity::class.java).setup()
         idle()

@@ -18,6 +18,15 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     companion object {
         /** How many times you type a new word before it counts as one, unless you undo a fix. */
         const val KEEP = 3
+        // Tuned on thousands of made-up typos of the 3000 commonest words (KeyboardWordsTest).
+        /** A missed or extra letter, in key-slips. */
+        @JvmField var INDEL = 0.8f
+        /** How many points of commonness one step of distance is worth. */
+        @JvmField var COST_W = 8f
+        /** Names ("Mann", "Kay") count this much less when you typed in lower case. */
+        @JvmField var NAME_PEN = 6f
+        /** Words that can follow almost anything, so they can't vouch for the word before. */
+        private val LOOSE = setOf("and", "or", "of", "in", "on", "at", "but", "so", "as", "with", "for", "by", "from", "than", "then")
         /** Word starts that are words on paper but never on their own: "resize" isn't "re size". */
         private val PREFIXES = setOf("re", "un", "de", "pre", "co", "ex", "non", "sub", "mis", "dis", "en", "em", "bi", "tri", "anti", "over", "under", "out", "up")
         /** The letter under each number-row key. */
@@ -96,17 +105,18 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         fun distance(a: String, b: String, limit: Float = 3f): Float {
             val n = a.length
             val m = b.length
-            if (abs(n - m) > limit) return Float.MAX_VALUE
+            // Each letter of length difference costs at least a doubled letter's 0.3.
+            if (abs(n - m) * 0.3f > limit) return Float.MAX_VALUE
             val d = Array(n + 1) { FloatArray(m + 1) }
-            for (i in 0..n) d[i][0] = i * 0.9f
-            for (j in 0..m) d[0][j] = j * 0.9f
+            for (i in 0..n) d[i][0] = i * INDEL
+            for (j in 0..m) d[0][j] = j * INDEL
             for (i in 1..n) {
                 var rowMin = Float.MAX_VALUE
                 for (j in 1..m) {
                     val ca = a[i - 1]
                     val cb = b[j - 1]
                     val sub = if (ca == cb) 0f else if (near(ca, cb)) 0.6f else 1f
-                    var v = min(min(d[i - 1][j] + 0.9f, d[i][j - 1] + 0.9f), d[i - 1][j - 1] + sub)
+                    var v = min(min(d[i - 1][j] + INDEL, d[i][j - 1] + INDEL), d[i - 1][j - 1] + sub)
                     // A doubled or missing double letter ("tomorow") is hardly a mistake.
                     if (i > 1 && ca == a[i - 2] && ca == cb) v = min(v, d[i - 1][j] + 0.3f)
                     if (j > 1 && cb == b[j - 2] && ca == cb) v = min(v, d[i][j - 1] + 0.3f)
@@ -121,12 +131,16 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
     }
 
     private val words: List<Word>
+    /** Each spelling's commonness. */
+    private val scoreOf = HashMap<String, Float>()
     private val byKey = HashMap<String, Word>()
     /** Every spelling, by its lower case: "monday" -> ["Monday"]. */
     private val exact = HashMap<String, MutableList<String>>()
     private val sorted: List<Word>
     private val byFirst = HashMap<Char, MutableList<Word>>()
     private val byEnds = HashMap<String, MutableList<Word>>()
+    /** Words by their second letter, for a missed first letter ("nd" for "and"). */
+    private val bySecond = HashMap<Char, MutableList<Word>>()
 
     /** Words you've typed that the list didn't have, with how often. */
     private val learned = HashMap<String, Int>()
@@ -139,6 +153,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         words = entries.map { Word(it.first, it.second) }
         for (w in words) {
             exact.getOrPut(w.text.lowercase()) { ArrayList(1) } += w.text
+            scoreOf[w.text] = maxOf(scoreOf[w.text] ?: 0f, w.score)
             // The most common spelling for a key wins: "its" and "it's" are both kept as words.
             val old = byKey[w.key]
             if (old == null || w.score > old.score) byKey[w.key] = w
@@ -148,6 +163,7 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
             if (w.key.isEmpty()) continue
             byFirst.getOrPut(w.key.first()) { ArrayList() } += w
             byEnds.getOrPut("${w.key.first()}${w.key.last()}") { ArrayList() } += w
+            if (w.key.length >= 2) bySecond.getOrPut(w.key[1]) { ArrayList() } += w
         }
     }
 
@@ -285,8 +301,9 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         // And under the second letter, for the first two swapped ("ahve").
         val firsts = ("qwertyuiopasdfghjklzxcvbnm".filter { near(it, t.first()) } + t.first() + t.getOrElse(1) { t.first() }).toSet()
         val out = ArrayList<Fix>()
-        for (f in firsts) {
-            val bucket = byFirst[f] ?: continue
+        // And words whose first letter you missed.
+        val buckets = firsts.mapNotNull { byFirst[it] } + listOfNotNull(bySecond[t.first()]?.filter { it.key.length == t.length + 1 })
+        for (bucket in buckets) {
             for (w in bucket) {
                 if (abs(w.key.length - t.length) > 2) continue
                 val d = distance(t, w.key, limit)
@@ -303,7 +320,10 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         }
         // Each step of distance is worth about four points of commonness.
         // and fitting the sentence up to five more.
-        return out.sortedBy { it.cost * 4f - it.score - 5f * context(prev, it.text) }.distinctBy { keyOf(it.text) }.take(n)
+        val lower = typed.none { it.isUpperCase() }
+        return out.sortedBy {
+            it.cost * COST_W - it.score - 5f * context(prev, it.text) + (if (lower && it.text[0].isUpperCase()) NAME_PEN else 0f)
+        }.distinctBy { keyOf(it.text) }.take(n)
     }
 
     /** What to change [typed] to when you finish it, or null to leave it alone. */
@@ -322,21 +342,32 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         if (typed.drop(1).any { it.isUpperCase() } && typed.any { it.isLowerCase() }) return null
         val k = keyOf(typed)
         exact[typed.lowercase()]?.let { forms ->
-            if (typed == typed.lowercase() && forms.none { it == it.lowercase() }) return forms.first()
+            if (typed == typed.lowercase() && forms.none { it == it.lowercase() }) {
+                // "monday" -> "Monday", but "fromm" is "from", not "Fromm".
+                val name = forms.first()
+                val nameScore = scoreOf[name] ?: 0f
+                val plain = if (nameScore >= 10f) null else corrections(typed, 3).firstOrNull { f ->
+                    f.text[0].isLowerCase() && f.cost <= 0.6f && f.score >= nameScore + 3f
+                }
+                return plain?.text ?: name
+            }
         }
         // Missing apostrophe: "dont" -> "don't", "im" -> "I'm", "lets" -> "let's". Only when the
         // apostrophe form is the commoner one, so "its", "were" and "well" stay.
         if ('\'' !in typed && '\u2019' !in typed) byKey[k]?.let { w ->
-            val own = exact[typed.lowercase()]?.mapNotNull { f -> words.firstOrNull { it.text == f }?.score }?.maxOrNull() ?: 0f
+            val own = exact[typed.lowercase()]?.mapNotNull { f -> scoreOf[f] }?.maxOrNull() ?: 0f
             if (w.text.contains('\'') && w.score > own + 1f) return matchCase(typed, w.text)
         }
         if (known(typed)) return realWordSlip(typed, prev)
         // A capital in the middle of a sentence is a name: "Kotlin", "Hevy". Leave it.
         if (typed[0].isUpperCase() && prev != null && prev != ".") return null
-        val best = corrections(typed, 2, prev).firstOrNull()
-        // Further off needs a commoner word: a long slip to a rare word is likelier a word we don't have.
-        val sure = best != null && best.cost <= (if (k.length <= 3) 0.9f else if (k.length <= 5) 1.3f else 2.0f) &&
-            !(best.score < 4f && best.cost > 0.7f) && !(best.cost > 1.3f && best.score < 10f) && !(best.cost > 1.0f && best.score < 8f)
+        // The likeliest fix we're fairly sure of: close, and a word people actually use. Further off
+        // needs a commoner word: a long slip to a rare word is likelier a word we don't have.
+        val best = corrections(typed, 5, prev).firstOrNull { f ->
+            f.cost <= (if (k.length <= 3) 0.9f else if (k.length <= 5) 1.3f else 2.0f) &&
+                !(f.score < 4f && f.cost > 0.7f) && !(f.cost > 1.3f && f.score < 10f) && !(f.cost > 1.0f && f.score < 8f)
+        }
+        val sure = best != null
         // Two words run together: "goingto", "usingntje" (space hit as N).
         val split = split(typed, prev)
         if (split != null && (!sure || split.second + 0.5f < best!!.cost || (best.cost >= 1.3f && split.second <= 0.6f))) return split.first
@@ -405,13 +436,16 @@ class WordList(entries: List<Pair<String, Float>>, next: Map<String, List<Pair<S
         if (typed.length < 2 || typed.any { !it.isLetter() && it != '\'' } || shown.contains(' ') || next.isEmpty()) return null
         if (synchronized(learned) { (learned[typed] ?: 0) >= KEEP }) return null
         if (context(shown, next) >= 0.2f) return null
+        // Words that follow anything say nothing about the word before.
+        if (keyOf(next) in LOOSE) return null
         val fixed = !typed.equals(shown, ignoreCase = true)
+        val shownScore = byKey[keyOf(shown)]?.score ?: 0f
         val w = byKey[keyOf(typed)]
         if (!fixed && w != null && w.score >= 9f) return null
         val alt = corrections(typed, 5, before).firstOrNull { f ->
             keyOf(f.text) != keyOf(shown) && keyOf(f.text) != keyOf(typed) && f.cost <= 0.7f && context(f.text, next) >= 0.6f &&
                 context(before, f.text) + 0.1f >= context(before, shown) &&
-                if (fixed) f.score >= 8f
+                if (fixed) f.score >= 8f && f.score >= shownScore - 3f
                 // A real word needs both sides to agree; a non-word only the next one.
                 else f.score >= (w?.score ?: 0f) + 4f && (w == null || context(before, f.text) >= 0.4f)
         } ?: return null

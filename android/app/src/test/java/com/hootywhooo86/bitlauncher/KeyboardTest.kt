@@ -325,18 +325,80 @@ class KeyboardTest {
         r.box.setText("")
         val s = wordRig()
         val u = s.board.typist
-        "hiw ".forEach { u.type(it.toString()) }
-        assertEquals("His ", s.box.text.toString())
-        "are ".forEach { u.type(it.toString()) }
-        assertEquals("How are ", s.box.text.toString())
+        "og ".forEach { u.type(it.toString()) }
+        assertEquals("Of ", s.box.text.toString())
+        "to ".forEach { u.type(it.toString()) }
+        assertEquals("Go to ", s.box.text.toString())
         // Backspace straight after puts back both words as they were.
         u.delete()
-        assertEquals("His are", s.box.text.toString())
+        assertEquals("Of to", s.box.text.toString())
         // A typo typed once isn't a word yet.
         s.box.setText("")
         val v = wordRig()
         "qzkxw ".forEach { v.board.typist.type(it.toString()) }
         assertFalse(v.board.typist.words!!.known("qzkxw"))
+    }
+
+    @Test
+    fun undoChipPutsBackWhatYouTyped() {
+        val r = wordRig()
+        val t = r.board.typist
+        "teh ".forEach { t.type(it.toString()) }
+        assertEquals("The ", r.box.text.toString())
+        assertTrue(t.barUndo)
+        assertEquals("Teh", t.bar[0])
+        shot(r, "undo-chip.png")
+        t.pick(0)
+        assertEquals("Teh ", r.box.text.toString())
+        assertTrue(t.words!!.known("Teh"))
+        assertFalse(t.barUndo)
+        // Typing on moves past it.
+        "hrllo".forEach { t.type(it.toString()) }
+        assertFalse(t.barUndo)
+        assertTrue(t.barFix) // the fix waits, marked, for your space
+        shot(r, "fix-preview.png")
+        t.words!!.forget("Teh")
+    }
+
+    @Test
+    fun keysLeanTowardWhereYouActuallyTap() {
+        val aim = KeyAim()
+        repeat(30) { aim.record("one-400", 'h', -0.3f, 0.1f) }
+        val (dx, dy) = aim.offset("one-400", 'h')!!
+        assertEquals(-0.3f, dx, 0.02f)
+        assertEquals(0.1f, dy, 0.02f)
+        assertEquals(null, aim.offset("one-400", 'g')) // nothing learned yet
+        assertEquals(null, aim.offset("split-800", 'h')) // the open Fold learns separately
+        aim.record("one-400", 'h', 0.9f, 0f) // a slip onto the wrong key isn't aim
+        assertEquals(-0.3f, aim.offset("one-400", 'h')!!.first, 0.02f)
+        val back = KeyAim.fromJson(aim.toJson())
+        assertEquals(-0.3f, back.offset("one-400", 'h')!!.first, 0.02f)
+        assertTrue(KeyAim.fromJson("not json").taps() == 0)
+
+        val r = wordRig()
+        val (gx, gy) = r.board.centreOf(KeyKind.CHAR, "g")!!
+        val (hx, _) = r.board.centreOf(KeyKind.CHAR, "h")!!
+        val x = gx + (hx - gx) * 0.42f // on G, near its right edge
+        fun tapAt(px: Float) {
+            val tm = SystemClock.uptimeMillis()
+            r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm, MotionEvent.ACTION_DOWN, px, gy, 0))
+            r.board.dispatchTouchEvent(MotionEvent.obtain(tm, tm + 30, MotionEvent.ACTION_UP, px, gy, 0))
+        }
+        tapAt(x)
+        assertEquals("g", r.box.text.toString().lowercase())
+        // You always land left of H's middle: the same spot now means H.
+        repeat(30) { r.board.aim.record(r.board.aimShape(), 'h', -0.33f, 0f) }
+        tapAt(x)
+        assertEquals("gh", r.box.text.toString().lowercase())
+        // Taps are noted as you type.
+        val before = r.board.aim.taps()
+        tapAt(gx)
+        assertTrue(r.board.aim.taps() > before)
+        val prefs = Prefs(ctx)
+        prefs.kbTouchLearn = false
+        assertFalse(rig().board.aim.taps() > 0)
+        prefs.kbTouchLearn = true
+        prefs.kbAim = ""
     }
 
     @Test
