@@ -42,6 +42,45 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     /** The apps opened most recently from bitlauncher, newest first. */
     var recentFor: (() -> List<AppEntry>)? = null
 
+    /** Each app's category, for the side list on a big screen (see [AppCategories]). */
+    var categoryOf: ((AppEntry) -> String)? = null
+
+    /** Whether an app counts as new (installed lately, not opened yet). */
+    var isNew: ((AppEntry) -> Boolean)? = null
+
+    /** A line across the top, like "PICK AN APP TO OPEN NEXT TO MAPS"; null hides it. */
+    var banner: String? = null
+        set(v) {
+            field = v
+            bannerView.text = v.orEmpty()
+            bannerView.visibility = if (v == null) GONE else VISIBLE
+        }
+
+    private val bannerView: TextView
+    private val side: LinearLayout
+    private val sideScroll: android.widget.ScrollView
+    private var accent = Pixel.ACCENTS[0]
+
+    /** Categories down the left (an unfolded Fold): on or off. */
+    var twoPane = false
+        set(v) {
+            if (field == v) return
+            field = v
+            sideScroll.visibility = if (v) VISIBLE else GONE
+            if (!v) category = AppCategories.ALL
+            filter()
+        }
+
+    /** The category picked on the left. */
+    var category = AppCategories.ALL
+        private set
+
+    fun pickCategory(c: String) {
+        category = c
+        grid.setSelection(0)
+        filter()
+    }
+
     val search: EditText
     private val grid: GridView
     private val answers: LinearLayout
@@ -78,7 +117,27 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     init {
         setBackgroundColor(withAlpha(Pixel.BG, 242))
         isClickable = true // don't let taps fall through to home
+        val outer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        side = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = Pixel.dpi(context, 14)
+            setPadding(p, p, 0, p)
+        }
+        sideScroll = android.widget.ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            visibility = GONE
+            addView(side)
+        }
+        outer.addView(sideScroll, LinearLayout.LayoutParams(Pixel.dpi(context, SIDE_DP), -1))
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        bannerView = Pixel.label(context, "", 10f, Pixel.INK).apply {
+            gravity = Gravity.CENTER
+            visibility = GONE
+            val p = Pixel.dpi(context, 10)
+            setPadding(p, p, p, 0)
+        }
+        column.addView(bannerView, LinearLayout.LayoutParams(-1, -2))
         search = NoDropEditText(context).apply {
             hint = "SEARCH APPS"
             typeface = Pixel.font(context)
@@ -144,13 +203,52 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
             clipToPadding = false
         }
         column.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(column)
+        outer.addView(column, LinearLayout.LayoutParams(0, -1, 1f))
+        addView(outer)
         empty = Pixel.label(context, "NO APPS MATCH", 11f, Pixel.MUTED).apply { gravity = Gravity.CENTER; visibility = GONE }
         addView(empty, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     fun setAccent(accent: Int) {
+        this.accent = accent
         search.background = PanelDrawable(context, Pixel.PANEL, accent)
+        if (twoPane) showSide()
+    }
+
+    /** The categories that have apps in them, with how many, ALL first. */
+    fun categoryCounts(): List<Pair<String, Int>> {
+        val of = categoryOf ?: return listOf(AppCategories.ALL to all.size)
+        val counts = all.groupingBy(of).eachCount()
+        val newCount = isNew?.let { n -> all.count(n) } ?: 0
+        return AppCategories.ORDER.mapNotNull { c ->
+            when (c) {
+                AppCategories.ALL -> c to all.size
+                AppCategories.NEW -> if (newCount > 0) c to newCount else null
+                else -> counts[c]?.let { c to it }
+            }
+        }
+    }
+
+    private var sideShown = ""
+
+    private fun showSide() {
+        val counts = categoryCounts()
+        // Only rebuilt when something in it changed, not on every letter typed.
+        val sig = "$category|$accent|$counts"
+        if (sig == sideShown) return
+        sideShown = sig
+        side.removeAllViews()
+        for ((c, n) in counts) {
+            val picked = c == category
+            side.addView(Pixel.label(context, "$c  $n", 10f, if (picked) Pixel.INK else Pixel.MUTED).apply {
+                val p = Pixel.dpi(context, 12)
+                setPadding(p, p, p, p)
+                if (picked) background = PanelDrawable(context, Pixel.PANEL, accent)
+                isClickable = true
+                setOnClickListener { pickCategory(c) }
+                tag = c
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(context, 6) })
+        }
     }
 
     fun setColumns(cols: Int) {
@@ -174,13 +272,21 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     private fun filter() {
         val raw = search.text.toString().trim()
         val q = searchable(raw)
-        shown = if (q.isEmpty()) all else {
+        // Typing searches every app, whatever category is picked.
+        if (twoPane && category != AppCategories.ALL && categoryCounts().none { it.first == category }) category = AppCategories.ALL
+        val base = when {
+            q.isNotEmpty() || !twoPane || category == AppCategories.ALL -> all
+            category == AppCategories.NEW -> all.filter { isNew?.invoke(it) == true }
+            else -> all.filter { categoryOf?.invoke(it) == category }
+        }
+        if (twoPane) showSide()
+        shown = if (q.isEmpty()) base else {
             val matches = all.filter { searchable(it.label).contains(q) }
             // Names that start with what you typed come first.
             matches.sortedBy { if (searchable(it.label).startsWith(q)) 0 else 1 }
         }
         showAnswers(if (raw.isEmpty()) emptyList() else answersFor?.invoke(raw, shown.size).orEmpty())
-        showRecent(if (raw.isEmpty()) recentFor?.invoke().orEmpty() else emptyList())
+        showRecent(if (raw.isEmpty() && category == AppCategories.ALL) recentFor?.invoke().orEmpty() else emptyList())
         empty.visibility = if (shown.isEmpty() && all.isNotEmpty() && firstAnswer == null) VISIBLE else GONE
         adapter.notifyDataSetChanged()
     }
@@ -228,6 +334,8 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     }
 
     fun reset() {
+        category = AppCategories.ALL
+        banner = null
         search.setText("")
         grid.setSelection(0)
         hideKeyboard()
@@ -280,6 +388,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
         return true
     }
 }
+
+/** Width of the drawer's category list on a big screen. */
+const val SIDE_DP = 168
 
 /** A text field that never accepts drag-and-drop (an app dragged over it isn't text). */
 class NoDropEditText(context: Context) : EditText(context) {

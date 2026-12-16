@@ -269,6 +269,11 @@ class SettingsActivity : Activity() {
         ))
 
         section("UNFOLDED")
+        toggleRow("Own layout for the inner screen", "Unfolded, home keeps a separate layout from the front screen. It starts as a copy; after that, arrange each one however suits it. Off, both screens share one.", prefs.innerLayout) { v -> changed { prefs.innerLayout = v } }
+        toggleRow("Bigger dock unfolded", "Three extra dock slots on the inner screen. Folded they're kept, just not shown.", prefs.bigDockUnfolded) { v -> changed { prefs.bigDockUnfolded = v } }
+        toggleRow("Categories in the drawer", "Unfolded, the drawer lists categories down the left (Games, Social, Media...) and the apps on the right. Apps sort themselves by the category they declare.", prefs.twoPaneDrawer) { v -> changed { prefs.twoPaneDrawer = v } }
+        toggleRow("Desk clock when half-folded", "Stand the Fold half open like a little laptop: home turns into a big clock with the date and weather up top, and your apps on the bottom half.", prefs.tabletop) { v -> changed { prefs.tabletop = v } }
+        body.addView(note("Side by side: hold any app and pick Open side by side, then choose the second app. Android picks the direction from how you hold the phone: side by side unfolded, top and bottom when it's turned sideways or folded."))
         toggleRow("Hide Android's taskbar on home", "Unfolded, the Pixel's taskbar pops up over home and can stay stuck over the next app you open. On, home keeps it tucked away so it doesn't follow you into apps. Swipe up from the bottom edge to bring it back for a moment.", prefs.hideTaskbar) { v -> changed { prefs.hideTaskbar = v } }
 
         section("DOCK")

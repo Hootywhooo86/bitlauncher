@@ -145,6 +145,22 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
     /** Pages (by index) whose icons show no labels. */
     val unlabelledPages: MutableSet<Int> = mutableSetOf()
 
+    /**
+     * Extra dock slots that only show on a big screen (an unfolded Fold), after the normal ones.
+     * Folded they're kept, just not shown. Slot numbers carry on from the dock's: with a 5-slot
+     * dock, the first extra slot is slot 5.
+     */
+    val wideDock: MutableList<Item?> = MutableList(WIDE_EXTRA) { null }
+
+    /** How many dock slots show: the normal ones, plus the extras on a big screen. */
+    fun dockShown(wide: Boolean) = dock.size + if (wide) wideDock.size else 0
+
+    /** Whatever is in a dock slot (normal or extra). */
+    fun dockItem(slot: Int): Item? = if (slot < dock.size) dock.getOrNull(slot) else wideDock.getOrNull(slot - dock.size)
+
+    /** Every dock slot in order: the normal ones, then the extras. */
+    fun allDock(): List<Item?> = dock + wideDock
+
     init {
         if (pages.isEmpty()) pages.add(mutableListOf())
         fitDock()
@@ -245,7 +261,7 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
                 is WidgetItem -> {}
             }
         }
-        dock.filterNotNull().forEach {
+        allDock().filterNotNull().forEach {
             when (it) {
                 is AppItem -> out.add(it.app)
                 is FolderItem -> out.addAll(it.apps)
@@ -265,9 +281,9 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
             }
             dissolveSmallFolders(page)
         }
-        for (i in dock.indices) {
-            when (val d = dock[i]) {
-                is AppItem -> if (gone(d.app)) dock[i] = null
+        for (i in 0 until dock.size + wideDock.size) {
+            when (val d = dockItem(i)) {
+                is AppItem -> if (gone(d.app)) setDock(i, null)
                 is FolderItem -> {
                     d.apps.removeAll(gone)
                     if (d.cover?.let(gone) == true) d.cover = null
@@ -279,19 +295,19 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
     }
 
     /** The app in a dock slot, if it holds a single app. */
-    fun dockApp(slot: Int): AppKey? = (dock.getOrNull(slot) as? AppItem)?.app
+    fun dockApp(slot: Int): AppKey? = (dockItem(slot) as? AppItem)?.app
 
     /** Put [item] in a dock slot (an app or a folder), noting the slot on it. */
     fun setDock(slot: Int, item: Item?) {
         item?.x = slot
         item?.y = 0
-        dock[slot] = item
+        if (slot < dock.size) dock[slot] = item else if (slot - dock.size < wideDock.size) wideDock[slot - dock.size] = item
     }
 
     /** A dock folder down to one app becomes that app; an empty one goes away. */
     fun dissolveDockFolders() {
-        for (i in dock.indices) {
-            val f = dock[i] as? FolderItem ?: continue
+        for (i in 0 until dock.size + wideDock.size) {
+            val f = dockItem(i) as? FolderItem ?: continue
             if (f.apps.size <= 1) setDock(i, f.apps.firstOrNull()?.let { AppItem(it, i, 0) })
         }
     }
@@ -299,7 +315,7 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
     /** Wherever this folder lives (a page or the dock), fold it away if it's down to one app. */
     fun dissolveIfSmall(folder: FolderItem) {
         pages.firstOrNull { it.contains(folder) }?.let { dissolveSmallFolders(it) }
-        if (dock.contains(folder)) dissolveDockFolders()
+        if (allDock().contains(folder)) dissolveDockFolders()
     }
 
     /** A folder with one app left becomes that app; an empty folder goes away. */
@@ -346,6 +362,7 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
             if (empty >= 0) setDock(empty, item) else placeAnywhere(item)
         }
         dock.forEachIndexed { i, item -> item?.x = i; item?.y = 0 }
+        wideDock.forEachIndexed { i, item -> item?.x = dock.size + i; item?.y = 0 }
     }
 
     private fun clampSpan(item: Item) {
@@ -364,8 +381,12 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
         .put("pages", JSONArray().also { a -> pages.forEach { p -> a.put(JSONArray().also { pa -> p.forEach { pa.put(it.toJson()) } }) } })
         .put("dock", JSONArray().also { a -> dock.forEach { a.put(it?.toJson() ?: JSONObject.NULL) } })
         .put("unlabelledPages", JSONArray(unlabelledPages.sorted()))
+        .put("dockWide", JSONArray().also { a -> wideDock.forEach { a.put(it?.toJson() ?: JSONObject.NULL) } })
 
     companion object {
+        /** Extra dock slots on a big screen. */
+        const val WIDE_EXTRA = 3
+
         fun empty(grid: GridSize) = HomeLayout(grid, mutableListOf(mutableListOf()), mutableListOf())
 
         fun fromJson(o: JSONObject): HomeLayout {
@@ -393,6 +414,11 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
             }
             return HomeLayout(grid, pages, dock).also { l ->
                 o.optJSONArray("unlabelledPages")?.let { a -> for (i in 0 until a.length()) l.unlabelledPages.add(a.getInt(i)) }
+                o.optJSONArray("dockWide")?.let { a ->
+                    for (i in 0 until minOf(a.length(), WIDE_EXTRA)) {
+                        a.optJSONObject(i)?.let(::itemFromJson)?.takeIf { it !is WidgetItem }?.let { l.setDock(l.dock.size + i, it) }
+                    }
+                }
             }
         }
 

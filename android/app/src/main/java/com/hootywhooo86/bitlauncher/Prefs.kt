@@ -345,6 +345,31 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("kbSoftFast", true)
         set(v) = sp.edit().putBoolean("kbSoftFast", v).apply()
 
+    /** The inner screen (an unfolded Fold) keeps its own home layout. */
+    var innerLayout: Boolean
+        get() = sp.getBoolean("innerLayout", false)
+        set(v) = sp.edit().putBoolean("innerLayout", v).apply()
+
+    /** Unfolded, the dock gets a few extra slots. */
+    var bigDockUnfolded: Boolean
+        get() = sp.getBoolean("bigDockUnfolded", true)
+        set(v) = sp.edit().putBoolean("bigDockUnfolded", v).apply()
+
+    /** Unfolded, the drawer shows categories down the left and apps on the right. */
+    var twoPaneDrawer: Boolean
+        get() = sp.getBoolean("twoPaneDrawer", true)
+        set(v) = sp.edit().putBoolean("twoPaneDrawer", v).apply()
+
+    /** Half-folded like a laptop, home becomes a desk clock on top and apps below. */
+    var tabletop: Boolean
+        get() = sp.getBoolean("tabletop", true)
+        set(v) = sp.edit().putBoolean("tabletop", v).apply()
+
+    /** The last two apps opened side by side, "pkg/cls/user|pkg/cls/user". */
+    var lastPair: String
+        get() = sp.getString("lastPair", "") ?: ""
+        set(v) = sp.edit().putString("lastPair", v).apply()
+
     /** Unfolded, keep Android's taskbar tucked away while home is showing. */
     var hideTaskbar: Boolean
         get() = sp.getBoolean("hideTaskbar", true)
@@ -667,6 +692,10 @@ class Prefs(context: Context) {
         .put("kbSmartApps", kbSmartApps)
         .put("kbSoftFast", kbSoftFast)
         .put("hideTaskbar", hideTaskbar)
+        .put("innerLayout", innerLayout)
+        .put("bigDockUnfolded", bigDockUnfolded)
+        .put("twoPaneDrawer", twoPaneDrawer)
+        .put("tabletop", tabletop)
         .put("kbEmojiSuggest", kbEmojiSuggest)
         .put("kbTouchLearn", kbTouchLearn)
         .put("kbGifProvider", kbGifProvider)
@@ -759,6 +788,10 @@ class Prefs(context: Context) {
         kbSmartApps = o.optBoolean("kbSmartApps", kbSmartApps)
         kbSoftFast = o.optBoolean("kbSoftFast", kbSoftFast)
         hideTaskbar = o.optBoolean("hideTaskbar", hideTaskbar)
+        innerLayout = o.optBoolean("innerLayout", innerLayout)
+        bigDockUnfolded = o.optBoolean("bigDockUnfolded", bigDockUnfolded)
+        twoPaneDrawer = o.optBoolean("twoPaneDrawer", twoPaneDrawer)
+        tabletop = o.optBoolean("tabletop", tabletop)
         kbEmojiSuggest = o.optBoolean("kbEmojiSuggest", kbEmojiSuggest)
         kbTouchLearn = o.optBoolean("kbTouchLearn", kbTouchLearn)
         kbGifProvider = o.optString("kbGifProvider", kbGifProvider)

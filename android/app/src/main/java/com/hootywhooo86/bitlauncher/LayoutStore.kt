@@ -8,9 +8,10 @@ import java.io.File
  * Keeps the home layout on disk. Writes go to a temp file and are renamed into place, and the
  * previous good copy is kept, so a crash mid-write can't lose anyone's home screen.
  */
-class LayoutStore(context: Context, mode: String = Shift.HOME) {
+class LayoutStore(context: Context, mode: String = Shift.HOME, inner: Boolean = false) {
     // Home keeps its original file name, so layouts from before shift mode carry straight on.
-    private val name = if (mode == Shift.HOME) "layout" else "layout.$mode"
+    // The inner screen's own layout (an unfolded Fold, if you've asked for one) sits beside it.
+    private val name = (if (mode == Shift.HOME) "layout" else "layout.$mode") + if (inner) ".inner" else ""
     private val file = File(context.filesDir, "$name.json")
     private val previous = File(context.filesDir, "$name.prev.json")
 
@@ -50,6 +51,11 @@ class LayoutStore(context: Context, mode: String = Shift.HOME) {
                 .put("settings", prefs.toJson())
                 .put("notes", QuickNotes.text(context))
                 .also { o -> if (!work.isFirstRun()) o.put("work", work.load(prefs.grid).toJson()) }
+                .also { o ->
+                    for ((key, store) in listOf("inner" to LayoutStore(context, Shift.HOME, true), "workInner" to LayoutStore(context, Shift.WORK, true))) {
+                        if (!store.isFirstRun()) o.put(key, store.load(prefs.grid).toJson())
+                    }
+                }
         }
 
         fun backup(context: Context, prefs: Prefs): String = backupJson(context, prefs).toString(2)
@@ -67,6 +73,13 @@ class LayoutStore(context: Context, mode: String = Shift.HOME) {
                 val work = HomeLayout.fromJson(it)
                 dropped += dropDeadWidgets(context, work)
                 LayoutStore(context, Shift.WORK).save(work)
+            }
+            for ((key, mode) in listOf("inner" to Shift.HOME, "workInner" to Shift.WORK)) {
+                o.optJSONObject(key)?.let {
+                    val inner = HomeLayout.fromJson(it)
+                    dropped += dropDeadWidgets(context, inner)
+                    LayoutStore(context, mode, true).save(inner)
+                }
             }
             return dropped
         }

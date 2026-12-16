@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.ceil
 
@@ -57,6 +58,8 @@ class LauncherActivity : Activity() {
     private lateinit var dock: DockView
     private lateinit var removeBar: TextView
     private lateinit var drawer: DrawerView
+    private lateinit var tabletopView: TabletopView
+    private lateinit var hinge: HingeWatcher
     private lateinit var folderView: FolderView
     private lateinit var emptyHint: TextView
     private lateinit var menu: PixelMenu
@@ -119,8 +122,8 @@ class LauncherActivity : Activity() {
         weather = WeatherClient(this)
         firstRun = LayoutStore(this, Shift.HOME).isFirstRun()
         mode = Shift.current(prefs)
-        store = LayoutStore(this, mode)
-        layout = if (store.isFirstRun() && mode == Shift.WORK) workFromHome() else store.load(prefs.grid)
+        store = storeFor(mode)
+        layout = loadLayout(mode)
         widgetManager = AppWidgetManager.getInstance(this)
         widgetHost = PixelWidgetHost(this)
         menu = PixelMenu(this, prefs.accent)
@@ -178,6 +181,7 @@ class LauncherActivity : Activity() {
         applyScene()
         refreshWeather()
         Popups.homeShowing = true
+        hinge.start()
         taskbarHidden = null
         applyTaskbar()
         NotificationHub.onArrival(onArrival)
@@ -208,6 +212,45 @@ class LauncherActivity : Activity() {
     internal fun wantsTaskbarHidden(): Boolean =
         prefs.hideTaskbar && resources.configuration.screenWidthDp >= 600
 
+    /** On the big inner screen of a foldable (or a tablet), whichever way it's held. */
+    internal fun innerScreen(): Boolean = resources.configuration.smallestScreenWidthDp >= 600
+
+    /** The dock's extra slots show on the inner screen, if they're on. */
+    internal fun bigDock(): Boolean = prefs.bigDockUnfolded && innerScreen()
+
+    /** Whether home is using the inner screen's own layout right now. */
+    private var usingInner = false
+
+    /** The layout file for [mode] on the screen we're on now. */
+    private fun storeFor(mode: String): LayoutStore {
+        usingInner = prefs.innerLayout && innerScreen()
+        return LayoutStore(this, mode, usingInner)
+    }
+
+    /**
+     * Load the layout for [mode] on this screen. The first time the inner screen has its own,
+     * it starts as a copy of the outer one (without widgets: each layout owns its own).
+     */
+    private fun loadLayout(mode: String): HomeLayout {
+        if (usingInner && store.isFirstRun()) {
+            val outer = LayoutStore(this, mode).let { if (it.isFirstRun() && mode == Shift.WORK) workFromHome() else it.load(prefs.grid) }
+            val copy = HomeLayout.fromJson(org.json.JSONObject(outer.toJson().toString()))
+            copy.pages.forEach { page -> page.removeAll { it is WidgetItem } }
+            store.save(copy)
+            return copy
+        }
+        return if (store.isFirstRun() && mode == Shift.WORK) workFromHome() else store.load(prefs.grid)
+    }
+
+    /** Folding or unfolding swaps to the other screen's layout, if they're kept apart. */
+    private fun followScreen() {
+        if ((prefs.innerLayout && innerScreen()) == usingInner) return
+        if (::undoBar.isInitialized) dismissUndo()
+        save()
+        store = storeFor(mode)
+        layout = loadLayout(mode)
+    }
+
     private fun applyTaskbar() {
         if (Build.VERSION.SDK_INT < 30) return
         val hide = wantsTaskbarHidden()
@@ -224,6 +267,7 @@ class LauncherActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        hinge.stop()
         Popups.homeShowing = false
         NotificationHub.offArrival(onArrival)
         menu.dismiss()
@@ -238,8 +282,10 @@ class LauncherActivity : Activity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         menu.dismiss()
+        followScreen()
         positionChrome()
         rebuild()
+        showTabletop()
     }
 
     /**
@@ -416,6 +462,8 @@ class LauncherActivity : Activity() {
         drawer.onOpenFirst = { launch(it.key, null) }
         drawer.answersFor = { q, matches -> searchAnswers(q, matches) }
         bitter.onMore = { if (::drawer.isInitialized) drawer.requery() }
+        drawer.categoryOf = { AppCategories.of(this, it.key.pkg) }
+        drawer.isNew = { isNewApp(it.key) }
         drawer.recentFor = {
             val hidden = prefs.hidden
             usage.recent().mapNotNull { apps.find(it) }.filter { it.key.id() !in hidden }
@@ -428,6 +476,18 @@ class LauncherActivity : Activity() {
             settleDrawer(if (close) 0f else 1f, kotlin.math.abs(vy))
         }
         root.addView(drawer, FrameLayout.LayoutParams(-1, -1))
+
+        tabletopView = TabletopView(this)
+        tabletopView.visibility = View.GONE
+        tabletopView.clock.setOnClickListener {
+            try {
+                startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+            } catch (e: Exception) {
+                Pixel.say(this, "No clock app found to show alarms.")
+            }
+        }
+        root.addView(tabletopView, FrameLayout.LayoutParams(-1, -1))
+        hinge = HingeWatcher(this) { angle -> onHinge(angle) }
 
         today = TodayView(this)
         today.visibility = View.GONE
@@ -508,13 +568,13 @@ class LauncherActivity : Activity() {
         (dock.layoutParams as FrameLayout.LayoutParams).apply {
             height = dockHeight
             // Centred, and no wider than its icons need.
-            width = minOf(screenW - gap * 2, layout.grid.dockSlots * dockSlotW)
+            width = minOf(screenW - gap * 2, layout.dockShown(bigDock()) * dockSlotW)
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             setMargins(gap, 0, gap, insetBottom + gap + lift)
         }
         (dots.layoutParams as FrameLayout.LayoutParams).bottomMargin = insetBottom + gap + dockHeight + lift
         (pet.layoutParams as FrameLayout.LayoutParams).apply {
-            width = minOf(screenW - gap * 2, layout.grid.dockSlots * dockSlotW)
+            width = minOf(screenW - gap * 2, layout.dockShown(bigDock()) * dockSlotW)
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             // Sitting on the dock's top edge.
             bottomMargin = insetBottom + gap + lift + dockHeight - Pixel.dpi(this@LauncherActivity, 4 + DockDrawable.room(prefs.dockStyle).first)
@@ -535,8 +595,11 @@ class LauncherActivity : Activity() {
         workspace.setPadding(gap, insetTop + gap + headerHeight, gap, insetBottom + gap * 2 + dockHeight + lift + Pixel.dpi(this, 20))
         header.requestLayout()
         // A wide screen gets more drawer columns rather than bigger gaps.
-        val drawerCols = maxOf(layout.cols(), screenW / Pixel.dpi(this, prefs.iconDp() + 56))
+        drawer.twoPane = prefs.twoPaneDrawer && workspace.panes > 1
+        val drawerW = screenW - if (drawer.twoPane) Pixel.dpi(this, SIDE_DP) else 0
+        val drawerCols = maxOf(layout.cols(), drawerW / Pixel.dpi(this, prefs.iconDp() + 56))
         drawer.setColumns(if (workspace.panes > 1) drawerCols else layout.cols())
+        tabletopView.setPadding(0, insetTop, 0, insetBottom)
         // Today covers the whole screen on a phone, the left page on an unfolded Fold.
         (today.layoutParams as FrameLayout.LayoutParams).width = if (workspace.panes > 1) paneW + gap * 2 else -1
         today.setInsets(insetTop, insetBottom)
@@ -567,6 +630,7 @@ class LauncherActivity : Activity() {
         IconStyles.tile = prefs.iconTile
         redrawIcons(drawer)
         menu = PixelMenu(this, prefs.accent)
+        followScreen()
         if (layout.grid != prefs.grid) {
             layout.resize(prefs.grid)
             save()
@@ -631,8 +695,8 @@ class LauncherActivity : Activity() {
         workspace.snapTo(keepPage.coerceAtMost(workspace.pageCount - 1), animate = false)
 
         dock.removeAllViews()
-        dock.slots = layout.grid.dockSlots
-        layout.dock.forEachIndexed { slot, item ->
+        dock.slots = layout.dockShown(bigDock())
+        layout.allDock().take(dock.slots).forEachIndexed { slot, item ->
             val view = AppIconView(this)
             when (item) {
                 is AppItem -> bindIcon(view, item.app, Source.DOCK, item, dockIndex = slot)
@@ -715,6 +779,7 @@ class LauncherActivity : Activity() {
             fillDefaultDock()
             save()
         }
+        AppCategories.forget()
         rebuild()
         drawer.refresh()
     }
@@ -842,7 +907,7 @@ class LauncherActivity : Activity() {
         entries += PixelMenu.Entry("Remove folder") {
             removing("${folder.name} removed. Its apps stay in the drawer") {
                 layout.remove(folder)
-                layout.dock.indexOfFirst { it === folder }.takeIf { it >= 0 }?.let { layout.setDock(it, null) }
+                layout.allDock().indexOfFirst { it === folder }.takeIf { it >= 0 }?.let { layout.setDock(it, null) }
             }
         }
         menu.show(view, entries, view.iconRect())
@@ -890,6 +955,17 @@ class LauncherActivity : Activity() {
     }
 
     private fun launch(key: AppKey, from: View?) {
+        pairWith?.let { first ->
+            if (drawer.visibility == View.VISIBLE && drawer.banner != null) {
+                pairWith = null
+                if (first != key) {
+                    closeDrawer()
+                    launchPair(first, key)
+                    return
+                }
+            }
+        }
+        pairWith = null
         Trophies.launched(this, key.id())
         // From the dock: it slots in like a cartridge first. About a tenth of a second.
         if (from != null && from.parent === dock && Toggles.on(prefs, Toggles.CARTRIDGE) && Pixel.motion(this)) {
@@ -928,6 +1004,131 @@ class LauncherActivity : Activity() {
         } catch (e: Exception) {
             Pixel.say(this, "${apps.label(key)} can't be opened. It may have been uninstalled or disabled.")
         }
+    }
+
+    // ---------------------------------------------------------------- foldable
+
+    /** The first app of a side-by-side pair, while the drawer waits for the second. */
+    private var pairWith: AppKey? = null
+
+    /** Open the drawer to pick the app that goes next to [first]. */
+    private fun pickPartner(first: AppKey) {
+        menu.dismiss()
+        pairWith = first
+        openDrawer()
+        drawer.banner = "PICK AN APP TO OPEN NEXT TO ${apps.label(first).uppercase()}"
+    }
+
+    /** The app last opened side by side with [key], if it's still installed. */
+    private fun lastPartner(key: AppKey): AppKey? {
+        val ids = prefs.lastPair.split("|").takeIf { it.size == 2 } ?: return null
+        val other = when (key.id()) {
+            ids[0] -> ids[1]
+            ids[1] -> ids[0]
+            else -> return null
+        }
+        return apps.apps.firstOrNull { it.key.id() == other }?.key
+    }
+
+    /** The intent that opens [key] directly (so Android can put it beside another app). */
+    private fun mainIntent(key: AppKey): Intent? {
+        if (PinnedShortcuts.isShortcut(key)) return null
+        val me = getSystemService(android.os.UserManager::class.java).getSerialNumberForUser(Process.myUserHandle())
+        if (key.user != me) return null // a work-profile app can only be opened through Android's launcher service
+        return Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(apps.component(key))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    }
+
+    /**
+     * Open [first], then [second] beside it in split screen. Android decides the direction from
+     * how the screen is turned: side by side when it's wider than tall (an unfolded Fold held
+     * normally), top and bottom when it's taller than wide. If Android won't split, the second
+     * app simply opens on its own and says so.
+     */
+    internal fun launchPair(first: AppKey, second: AppKey) {
+        val a = mainIntent(first)
+        val b = mainIntent(second)
+        if (a == null || b == null) {
+            Pixel.say(this, "Work apps and shortcuts can't open side by side from here. Opening ${apps.label(first)}.")
+            launchNow(first, null)
+            return
+        }
+        prefs.lastPair = "${first.id()}|${second.id()}"
+        try {
+            startActivity(a)
+            usage.record(first)
+        } catch (e: Exception) {
+            Pixel.say(this, "${apps.label(first)} can't be opened.")
+            return
+        }
+        // Give the first app a moment to come up, then ask for the second right beside it.
+        root.postDelayed({
+            try {
+                startActivity(Intent(b).addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT))
+                usage.record(second)
+            } catch (e: Exception) {
+                Pixel.say(this, "Android wouldn't open ${apps.label(second)} beside it.")
+            }
+        }, PAIR_DELAY_MS)
+    }
+
+    /** Last hinge angle the sensor gave (null: no hinge, or not heard yet). */
+    private var hingeAngle: Float? = null
+
+    private fun onHinge(angle: Float) {
+        val was = hingeAngle?.let { HingeWatcher.halfOpen(it) }
+        hingeAngle = angle
+        if (was != HingeWatcher.halfOpen(angle)) showTabletop()
+    }
+
+    /** For tests: pretend the hinge moved. */
+    internal fun hingeMoved(angle: Float) = onHinge(angle)
+
+    /** Half-open and inner screen: home can turn with the phone, so it can stand like a laptop. */
+    internal fun halfFolded(): Boolean =
+        prefs.tabletop && innerScreen() && hingeAngle?.let { HingeWatcher.halfOpen(it) } == true
+
+    /** Standing like a laptop: half-open, with the fold running across the screen. */
+    internal fun inTabletop(): Boolean = halfFolded() &&
+        resources.configuration.screenHeightDp > resources.configuration.screenWidthDp
+
+    private fun showTabletop() {
+        if (!::tabletopView.isInitialized) return
+        // Half-open, home follows the phone round so it can stand as a laptop; flat, it stays put.
+        requestedOrientation = if (halfFolded()) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR
+        val on = inTabletop()
+        if (on) fillTabletop()
+        tabletopView.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    /** The desk clock's text and apps: the dock first, then what you open most. */
+    private fun fillTabletop() {
+        tabletopView.setAccent(prefs.accent)
+        tabletopView.clock.font = prefs.clockFont
+        val date = java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.getDefault()).format(java.util.Date()).uppercase()
+        val w = lastWeather?.takeIf { prefs.weather }
+        val weatherText = w?.let { "${WeatherCodes.temp(it.tempC, prefs.fahrenheit)}  ${WeatherCodes.describe(it.code).uppercase()}" }
+        tabletopView.setText(date, weatherText)
+        val hidden = prefs.hidden
+        val keys = LinkedHashSet<AppKey>()
+        layout.allDock().forEach { (it as? AppItem)?.app?.let(keys::add) }
+        usage.recent().filter { apps.exists(it) && it.id() !in hidden }.forEach { keys.add(it) }
+        val cols = TABLETOP_COLS
+        val list = keys.toList().take(cols * 2)
+        tabletopView.apps.removeAllViews()
+        list.chunked(cols).forEach { rowKeys ->
+            val row = LinearLayout(this)
+            rowKeys.forEach { key ->
+                val v = AppIconView(this)
+                bindIcon(v, key, Source.DRAWER)
+                row.addView(v, LinearLayout.LayoutParams(0, Pixel.dpi(this, 96), 1f))
+            }
+            repeat(cols - rowKeys.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
+            tabletopView.apps.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (list.isEmpty()) tabletopView.apps.addView(Pixel.label(this, "OPEN SOME APPS AND THEY'LL WAIT HERE", 10f, Pixel.MUTED).apply { gravity = Gravity.CENTER })
     }
 
     // ---------------------------------------------------------------- 128bit account
@@ -1170,8 +1371,8 @@ class LauncherActivity : Activity() {
         closeOverlays()
         mode = newMode
         prefs.mode = newMode
-        store = LayoutStore(this, newMode)
-        layout = if (store.isFirstRun() && newMode == Shift.WORK) workFromHome() else store.load(prefs.grid)
+        store = storeFor(newMode)
+        layout = loadLayout(newMode)
         positionChrome()
         rebuild()
         updateDate()
@@ -1907,7 +2108,7 @@ class LauncherActivity : Activity() {
                 removing("${apps.label(key)} removed") { item?.let { layout.remove(it) } }
             }
             Source.DOCK -> entries += PixelMenu.Entry("Remove from dock") {
-                removing("${apps.label(key)} removed from the dock") { layout.dock[dockIndex] = null }
+                removing("${apps.label(key)} removed from the dock") { layout.setDock(dockIndex, null) }
             }
             Source.FOLDER -> entries += if (folder?.cover == key && folder.style == "cover") PixelMenu.Entry("Stop using as cover") {
                 folder.cover = null
@@ -1924,6 +2125,12 @@ class LauncherActivity : Activity() {
             entries += PixelMenu.Entry("Remove from folder") {
                 closeFolder()
                 removing("${apps.label(key)} taken out of ${folder!!.name}") { removeFromFolder(folder, key) }
+            }
+        }
+        if (!pinned) {
+            entries += PixelMenu.Entry("Open side by side…") { pickPartner(key) }
+            lastPartner(key)?.let { other ->
+                entries += PixelMenu.Entry("Open with ${apps.label(other)}") { launchPair(key, other) }
             }
         }
         entries += PixelMenu.Entry("Edit name & icon") { showEditMenu(view, key) }
@@ -2146,7 +2353,7 @@ class LauncherActivity : Activity() {
     private fun removeFromSource(info: DragInfo) {
         when (info.source) {
             Source.HOME -> info.item?.let { layout.remove(it) }
-            Source.DOCK -> if (info.dockIndex >= 0) layout.dock[info.dockIndex] = null
+            Source.DOCK -> if (info.dockIndex >= 0) layout.setDock(info.dockIndex, null)
             Source.FOLDER -> if (info.folder != null && info.app != null) removeFromFolder(info.folder, info.app)
             Source.DRAWER -> {}
         }
@@ -2170,7 +2377,7 @@ class LauncherActivity : Activity() {
             }
             is DropTarget.Dock -> {
                 val slot = target.slot
-                val occupant = layout.dock.getOrNull(slot)
+                val occupant = layout.dockItem(slot)
                 val draggedFolder = info.item as? FolderItem
                 val app = info.singleApp()
                 if (draggedFolder == null && app == null) {
@@ -2843,6 +3050,9 @@ class LauncherActivity : Activity() {
     }
 
     companion object {
+        /** How long the first app of a pair gets before the second opens beside it. */
+        const val PAIR_DELAY_MS = 450L
+        const val TABLETOP_COLS = 5
         const val PET_STRIP_DP = 84
         private const val REQ_BIND = 11
         private const val REQ_CONFIG = 12
