@@ -18,6 +18,9 @@ import android.os.Bundle
 import android.os.UserManager
 import android.provider.CalendarContract
 import android.text.format.DateUtils
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -61,7 +64,8 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             out += web(query)
             out += suggestions(query).map { s -> webAnswer(s, "Suggestion") }
         }
-        if (query.length >= 2) out += contacts(query)
+        val found = lookUp(query)
+        out += found.contacts
         if (!answered) {
             out += DrawerView.Answer("\"$query\" on YouTube", "YouTube") {
                 val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", query)
@@ -70,14 +74,10 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             }
         }
         if (query.length >= 2) {
-            out += shortcuts(query)
+            out += found.shortcuts
             out += notifications(query)
-            out += events(query)
-            out += FileSearch.find(context, query, prefs.searchFiles).map { f ->
-                DrawerView.Answer(f.name, "${f.kind}  ·  on this phone") {
-                    start(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)
-                }
-            }
+            out += found.events
+            out += found.files
         }
         for (page in Search.settings(query)) out += DrawerView.Answer(page.label, "Phone settings") {
             start(Intent(page.action), "the ${page.label} settings")
@@ -95,6 +95,69 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             }
         }
         return out
+    }
+
+    // ---------------------------------------------------------------- the slower sources
+
+    /** What other apps on the phone had to be asked for: contacts, shortcuts, events, files. */
+    private class Found(
+        val query: String,
+        val contacts: List<DrawerView.Answer> = emptyList(),
+        val shortcuts: List<DrawerView.Answer> = emptyList(),
+        val events: List<DrawerView.Answer> = emptyList(),
+        val files: List<DrawerView.Answer> = emptyList(),
+        val at: Long = SystemClock.elapsedRealtime(),
+    ) {
+        /** While the new letters are looked up, whatever still fits them stays put. */
+        fun narrowed(q: String): Found {
+            fun keep(l: List<DrawerView.Answer>) = l.filter { it.title.contains(q, true) }
+            return Found(query, keep(contacts), keep(shortcuts), keep(events), keep(files), at)
+        }
+    }
+
+    private var last = Found("")
+    /** The text being looked up right now; anything older gives up as soon as it notices. */
+    @Volatile
+    private var wanted = ""
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Asking other apps can take a while, and the pixel keyboard shares this app's screen thread,
+     * so it never happens there: this answers at once with what it has and calls [onMore] when
+     * the rest arrives.
+     */
+    private fun lookUp(q: String): Found {
+        if (q.length < 2) {
+            wanted = ""
+            return Found("")
+        }
+        if (last.query == q && SystemClock.elapsedRealtime() - last.at < 30_000) return last
+        if (wanted != q) {
+            wanted = q
+            LOOKUPS.execute {
+                if (wanted != q) return@execute
+                val people = contacts(q)
+                if (wanted != q) return@execute
+                val cuts = shortcuts(q)
+                if (wanted != q) return@execute
+                val dates = events(q)
+                if (wanted != q) return@execute
+                val files = FileSearch.find(context, q, prefs.searchFiles).map { f ->
+                    DrawerView.Answer(f.name, "${f.kind}  ·  on this phone") {
+                        start(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)
+                    }
+                }
+                val found = Found(q, people, cuts, dates, files)
+                main.post {
+                    if (wanted != q) return@post
+                    wanted = ""
+                    val news = people.isNotEmpty() || cuts.isNotEmpty() || dates.isNotEmpty() || files.isNotEmpty() || last.query.isNotEmpty()
+                    last = found
+                    if (news) onMore?.invoke()
+                }
+            }
+        }
+        return if (last.query.isNotEmpty() && q.startsWith(last.query, true)) last.narrowed(q) else Found("")
     }
 
     /** What the text plainly is: a web address, a phone number, an email address. */
@@ -238,26 +301,41 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
     /** bitlauncher's own settings: "dock", "accent", "lock screen"... */
     private fun launcherSettings(q: String): List<DrawerView.Answer> {
         if (q.length < 3) return emptyList()
-        return LAUNCHER_SETTINGS.filter { (name, words) -> name.contains(q, true) || words.any { it.startsWith(q, true) } }
-            .take(2)
-            .map { (name, _) ->
-                DrawerView.Answer(name, "bitlauncher settings") { start(Intent(context, SettingsActivity::class.java), "settings") }
+        return LAUNCHER_SETTINGS.filter { s -> s.name.contains(q, true) || s.words.any { it.startsWith(q, true) } }
+            // "dock" means Dock style before Bigger dock.
+            .sortedBy { if (it.name.startsWith(q, true)) 0 else 1 }
+            .take(3)
+            .map { s ->
+                DrawerView.Answer(s.name, "bitlauncher settings") {
+                    start(Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, s.page).putExtra(SettingsActivity.EXTRA_SECTION, s.section), "settings")
+                }
             }
     }
 
     private fun web(q: String): DrawerView.Answer = webAnswer(q, null)
 
-    /** Search the web for [q] with the chosen engine; Bit Browser if chosen and installed. */
-    private fun webAnswer(q: String, kind: String?): DrawerView.Answer {
-        val bitBrowser = "com.pixelbrowser.app"
-        val pm = context.packageManager
-        val hasBit = try {
-            pm.getPackageInfo(bitBrowser, 0)
+    private val installed = HashMap<String, Pair<Boolean, Long>>()
+
+    /** Is [pkg] on the phone? Remembered for a minute, not asked again on every letter. */
+    private fun hasPackage(pkg: String): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        installed[pkg]?.let { (has, at) -> if (now - at < 60_000) return has }
+        val has = try {
+            context.packageManager.getPackageInfo(pkg, 0)
             true
         } catch (e: Exception) {
             false
         }
+        installed[pkg] = has to now
+        return has
+    }
+
+    /** Search the web for [q] with the chosen engine; Bit Browser if chosen and installed. */
+    private fun webAnswer(q: String, kind: String?): DrawerView.Answer {
+        val bitBrowser = "com.pixelbrowser.app"
+        val pm = context.packageManager
         val engine = prefs.searchEngine
+        val hasBit = engine == "bit" && hasPackage(bitBrowser)
         val useBit = engine == "bit" && hasBit
         val label = when {
             useBit -> "Bit Browser"
@@ -283,17 +361,44 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
     }
 
     companion object {
-        /** (name, words people might type). */
+        private val LOOKUPS = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+        /** One of bitlauncher's own settings: its name, words people might type, and where it lives. */
+        class Spot(val name: String, val page: String, val section: String, vararg val words: String)
+
         val LAUNCHER_SETTINGS = listOf(
-            "Accent colour" to listOf("accent", "colour", "color"),
-            "Theme and my theme" to listOf("theme", "dark", "colours"),
-            "Grid size" to listOf("grid", "columns", "rows", "7x9"),
-            "Icon look" to listOf("icon", "coins", "cartridge", "blocks"),
-            "Dock style" to listOf("dock", "shelf"),
-            "Page transition" to listOf("transition", "cube", "dissolve"),
-            "Lock screen" to listOf("lock", "clock", "charging"),
-            "Scene and time of day" to listOf("scene", "wallpaper", "night", "railway"),
-            "Notifications and pop-ups" to listOf("notification", "popup", "pop-up"),
+            Spot("Grid size", "HOME SCREEN", "GRID", "columns", "rows", "7x9", "layout"),
+            Spot("Lock layout", "HOME SCREEN", "LOCK LAYOUT", "unlock layout"),
+            Spot("Unfolded screen", "HOME SCREEN", "UNFOLDED", "fold", "inner", "taskbar", "bigger dock", "desk clock"),
+            Spot("Dock style", "HOME SCREEN", "DOCK", "shelf"),
+            Spot("Icon size", "HOME SCREEN", "ICON SIZE", "bigger icons", "small icons"),
+            Spot("Labels", "HOME SCREEN", "LABELS", "names"),
+            Spot("Page transition", "HOME SCREEN", "PAGE TRANSITION", "cube", "dissolve", "canvas", "swipe"),
+            Spot("Home clock", "HOME SCREEN", "HOME CLOCK", "clock"),
+            Spot("Gestures", "HOME SCREEN", "GESTURES", "swipe down", "double-tap", "double tap", "pinch"),
+            Spot("Work and shift mode", "HOME SCREEN", "SHIFT MODE", "shift", "work"),
+            Spot("Accent colour", "LOOK", "ACCENT COLOUR", "color", "colour"),
+            Spot("Theme and my theme", "LOOK", "THEME", "dark", "colours", "colors"),
+            Spot("Pixel detail", "LOOK", "PIXEL DETAIL", "128", "fine", "chunky", "ultra", "sharp"),
+            Spot("Icon look", "LOOK", "ICON LOOK", "icon", "coins", "cartridge", "blocks", "mono"),
+            Spot("Icon pack", "LOOK", "ICON PACK", "nova"),
+            Spot("Animations", "LOOK", "ANIMATIONS", "motion"),
+            Spot("Startup animation", "LOOK", "STARTUP ANIMATION", "boot"),
+            Spot("Bitter Searcher", "DRAWER & SEARCH", "BITTER SEARCHER", "search", "google", "duckduckgo"),
+            Spot("App drawer", "DRAWER & SEARCH", "APP DRAWER", "contacts", "drawer"),
+            Spot("Scene and time of day", "SCENE, PET & WEATHER", "SCENE", "wallpaper", "night", "railway", "prairie"),
+            Spot("Weather", "SCENE, PET & WEATHER", "WEATHER", "fahrenheit", "celsius", "rain"),
+            Spot("Pixel pet", "SCENE, PET & WEATHER", "PET", "cat", "dog", "dragon", "bunny"),
+            Spot("Keyboard look", "KEYBOARD", "KEYBOARD LOOK", "keys"),
+            Spot("Keyboard options", "KEYBOARD", "KEYBOARD OPTIONS", "number row", "glide", "autocorrect"),
+            Spot("Emoji and clipboard", "KEYBOARD", "EMOJI AND CLIPBOARD", "clipboard", "emoji"),
+            Spot("One-handed keyboard", "KEYBOARD", "ONE-HANDED", "one hand"),
+            Spot("Ringtones, alarms and chimes", "SOUNDS & HAPTICS", "RINGTONES, ALARMS & CHIMES", "sound", "alarm"),
+            Spot("Haptics", "SOUNDS & HAPTICS", "HAPTICS", "buzz", "vibrate", "vibration"),
+            Spot("Notifications and pop-ups", "LOCK & NOTIFICATIONS", "NOTIFICATIONS", "popup", "pop-up", "dots"),
+            Spot("Lock screen", "LOCK & NOTIFICATIONS", "LOCK SCREEN", "google", "charging"),
+            Spot("Backup", "ACCOUNT & BACKUP", "BACKUP", "restore", "export"),
+            Spot("128bit account", "ACCOUNT & BACKUP", "128BIT ACCOUNT", "sign in", "family"),
         )
     }
 }
@@ -327,6 +432,8 @@ class SearchActivity : Activity() {
             view.showLabel = prefs.labels
             view.setOnClickListener { open(entry) }
         }
+        val usage = Usage(this)
+        drawer.openedCount = { usage.count(it.key) }
         drawer.setAccent(prefs.accent)
         drawer.onOpenFirst = { open(it) }
         val search = BitterSearch(this) { finish() }

@@ -25,21 +25,41 @@ class Usage(context: Context) {
 
     fun count(key: AppKey): Int = counts()[key.id()] ?: 0
 
+    // Icons ask about these as they're drawn, so what's saved is only read again when it changes.
+    private var countsRaw: String? = null
+    private var countsRead: Map<String, Int> = emptyMap()
+    private var recentRaw: String? = null
+    private var recentRead: List<AppKey> = emptyList()
+
     /** Newest first. */
-    fun recent(): List<AppKey> = try {
-        val a = JSONArray(sp.getString("recent", "[]"))
-        (0 until a.length()).map { AppKey.fromJson(a.getJSONObject(it)) }
-    } catch (e: Exception) {
-        emptyList()
+    fun recent(): List<AppKey> {
+        val raw = sp.getString("recent", "[]")!!
+        if (raw != recentRaw) {
+            recentRead = try {
+                val a = JSONArray(raw)
+                (0 until a.length()).map { AppKey.fromJson(a.getJSONObject(it)) }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            recentRaw = raw
+        }
+        return recentRead
     }
 
     fun clear() = sp.edit().clear().apply()
 
-    private fun counts(): Map<String, Int> = try {
-        val o = JSONObject(sp.getString("counts", "{}")!!)
-        o.keys().asSequence().associateWith { o.getInt(it) }
-    } catch (e: Exception) {
-        emptyMap()
+    private fun counts(): Map<String, Int> {
+        val raw = sp.getString("counts", "{}")!!
+        if (raw != countsRaw) {
+            countsRead = try {
+                val o = JSONObject(raw)
+                o.keys().asSequence().associateWith { o.getInt(it) }
+            } catch (e: Exception) {
+                emptyMap()
+            }
+            countsRaw = raw
+        }
+        return countsRead
     }
 
     companion object {

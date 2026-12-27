@@ -50,8 +50,12 @@ class SettingsActivity : Activity() {
         setContentView(scroll)
         page = savedInstanceState?.getString("page") ?: intent.getStringExtra(EXTRA_PAGE)
         render()
+        if (savedInstanceState == null) landing = intent.getStringExtra(EXTRA_SECTION)
         handleSignInReturn(intent)
     }
+
+    /** The section to show as the screen appears. */
+    private var landing: String? = null
 
     override fun onPause() {
         super.onPause()
@@ -100,6 +104,8 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         render() // the default-home row changes after the system dialog
+        landing?.let(::jumpTo)
+        landing = null
     }
 
     private fun render() {
@@ -381,14 +387,15 @@ class SettingsActivity : Activity() {
         customThemeSection(accent)
 
         section("PIXEL DETAIL")
-        body.addView(note("How fine the pixel art is. Fine draws icons at 64 by 64 pixels, the 128 look; Chunky is the original 32 by 32."))
+        body.addView(note("How fine the pixel art is. Ultra is a true 128 by 128, best with large icons; Fine is 64 by 64; Chunky is the original 32 by 32. Ultra uses more memory."))
         row(listOf(
-            choice("FINE", prefs.pixelDetail != "chunky") { changed { prefs.pixelDetail = "fine" } },
+            choice("ULTRA", prefs.pixelDetail == "ultra") { changed { prefs.pixelDetail = "ultra" } },
+            choice("FINE", prefs.pixelDetail != "chunky" && prefs.pixelDetail != "ultra") { changed { prefs.pixelDetail = "fine" } },
             choice("CHUNKY", prefs.pixelDetail == "chunky") { changed { prefs.pixelDetail = "chunky" } },
         ))
 
         section("ICON LOOK")
-        body.addView(note("Reshape every app icon to match. Folders keep their own style."))
+        body.addView(note("Reshape every app icon to match, on home, in the drawer and inside folders."))
         body.addView(iconPreview(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(this@SettingsActivity, 10) })
         for ((key, name) in IconStyles.ALL) {
             body.addView(choice(name.uppercase(), prefs.iconStyle == key) { changed { prefs.iconStyle = key } }.full())
@@ -1197,7 +1204,16 @@ class SettingsActivity : Activity() {
             page = owner.title
         }
         val v = sections[title] ?: return
-        scroller.post { scroller.smoothScrollTo(0, v.top) }
+        (v as? TextView)?.setTextColor(prefs.accent) // so the eye lands on it
+        // Its place is only known once the page has been laid out.
+        scroller.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                scroller.viewTreeObserver.removeOnPreDrawListener(this)
+                scroller.scrollTo(0, (sections[title] ?: v).top)
+                return true
+            }
+        })
+        scroller.invalidate()
     }
 
     /** One switch: what it is on the left, ON/OFF on the right. */
@@ -1582,6 +1598,9 @@ class SettingsActivity : Activity() {
     /** Google sign-in comes back here (bitlauncher://family-auth?code=...). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Already open: go where search pointed (it's drawn in onResume, right after this).
+        intent.getStringExtra(EXTRA_PAGE)?.let { page = it }
+        intent.getStringExtra(EXTRA_SECTION)?.let { landing = it }
         handleSignInReturn(intent)
     }
 
@@ -1637,5 +1656,7 @@ class SettingsActivity : Activity() {
 
         /** Open Settings on one page, by its title. */
         const val EXTRA_PAGE = "page"
+        /** A section to scroll to, by its title. */
+        const val EXTRA_SECTION = "section"
     }
 }

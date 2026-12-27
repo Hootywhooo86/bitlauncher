@@ -62,6 +62,12 @@ class FolderItem(var name: String, val apps: MutableList<AppKey>, override var x
     /** Show how many apps are inside, on the icon. */
     var showCount = false
 
+    /** Tapping it opens its two apps side by side instead of showing what's inside. */
+    var pair = false
+
+    /** A pair needs exactly two; with a third app dropped in it's a folder again. */
+    val isPair: Boolean get() = pair && apps.size == 2
+
     override fun toJson(): JSONObject = JSONObject()
         .put("t", "folder").put("name", name).put("x", x).put("y", y)
         .put("apps", JSONArray().also { a -> apps.forEach { a.put(it.toJson()) } })
@@ -71,6 +77,7 @@ class FolderItem(var name: String, val apps: MutableList<AppKey>, override var x
         .also { o ->
             cover?.let { o.put("cover", it.toJson()) }
             color?.let { o.put("color", it) }
+            if (pair) o.put("pair", true)
         }
 
     /** Move the app at [from] to [to], shifting the others along. */
@@ -185,6 +192,43 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
             if (isFree(page, x, y, w, h, ignore)) return x to y
         }
         return null
+    }
+
+    /** The free w x h spot on [page] closest to ([x], [y]), clear of every rectangle in [keep] (x, y, w, h). */
+    fun nearestFree(page: Int, x: Int, y: Int, w: Int = 1, h: Int = 1, ignore: Set<Item> = emptySet(), keep: List<IntArray> = emptyList()): Pair<Int, Int>? {
+        val others = pages.getOrNull(page).orEmpty().filter { it !in ignore }
+        return (0..rows() - h).flatMap { cy -> (0..cols() - w).map { cx -> cx to cy } }
+            .filter { (cx, cy) ->
+                others.none { overlaps(it, cx, cy, w, h) } &&
+                    keep.none { cx < it[0] + it[2] && it[0] < cx + w && cy < it[1] + it[3] && it[1] < cy + h }
+            }
+            .minByOrNull { (cx, cy) -> (cx - x) * (cx - x) + (cy - y) * (cy - y) }
+    }
+
+    /** Something that stepped aside, and where it was. */
+    class Moved(val item: Item, val fromX: Int, val fromY: Int)
+
+    /**
+     * Clear the w x h rectangle at ([x], [y]) for [moving]: whatever is there steps to the nearest
+     * free spot on the same page. Either everything fits or nothing moves and this is null.
+     */
+    fun makeRoom(page: Int, x: Int, y: Int, w: Int, h: Int, moving: Item?): List<Moved>? {
+        if (x < 0 || y < 0 || x + w > cols() || y + h > rows()) return null
+        val inTheWay = pages.getOrNull(page).orEmpty().filter { it !== moving && overlaps(it, x, y, w, h) }
+        val ignore = (inTheWay + listOfNotNull(moving)).toSet()
+        val keep = mutableListOf(intArrayOf(x, y, w, h))
+        // Biggest first, while there's still room for them.
+        val spots = inTheWay.sortedByDescending { it.spanX * it.spanY }.map { item ->
+            val to = nearestFree(page, item.x, item.y, item.spanX, item.spanY, ignore, keep) ?: return null
+            keep += intArrayOf(to.first, to.second, item.spanX, item.spanY)
+            item to to
+        }
+        return spots.map { (item, to) ->
+            Moved(item, item.x, item.y).also {
+                item.x = to.first
+                item.y = to.second
+            }
+        }
     }
 
     /**
@@ -437,6 +481,7 @@ class HomeLayout(var grid: GridSize, val pages: MutableList<MutableList<Item>>, 
                     // Folders from before styles: one with a cover chosen was a "cover" folder.
                     style = o.optString("style").takeIf { it.isNotEmpty() } ?: if (cover != null) "cover" else "grid"
                     showCount = o.optBoolean("count", false)
+                    pair = o.optBoolean("pair", false)
                 }
             }
             "widget" -> WidgetItem(o.getInt("id"), o.optString("provider"), o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h")).apply {

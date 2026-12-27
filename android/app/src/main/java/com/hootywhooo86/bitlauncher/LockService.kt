@@ -16,6 +16,7 @@ class LockService : AccessibilityService() {
     private var overlay: LockOverlay? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var listening = false
+    private val prefs by lazy { Prefs(this) }
 
     /**
      * The phone locks in more ways than the screen going off: folding the Fold shut, Lockdown,
@@ -91,6 +92,7 @@ class LockService : AccessibilityService() {
 
     /** Check now and once more a moment later: a fold or a lock can take a beat to settle. */
     private fun checkSoon() {
+        if (!prefs.lockScreen) return // Google's lock screen: nothing to put up
         main.removeCallbacks(check)
         main.postDelayed(check, 250)
         main.postDelayed(check, 1200)

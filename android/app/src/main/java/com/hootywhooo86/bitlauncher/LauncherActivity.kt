@@ -138,7 +138,7 @@ class LauncherActivity : Activity() {
             // Uninstalled apps go, and so do shortcuts they had pinned.
             layout.removeApps { it.id() in ids || (PinnedShortcuts.isShortcut(it) && !apps.exists(it)) }
             save()
-            rebuild()
+            if (seen) rebuild() else stale = true
         }
         rebuild()
         apps.start()
@@ -147,6 +147,9 @@ class LauncherActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        seen = true
+        // Apps came, went or updated while you were in another one: draw that now.
+        if (stale) rebuild()
         try {
             widgetHost.startListening()
         } catch (e: Exception) {
@@ -157,8 +160,13 @@ class LauncherActivity : Activity() {
         updateDate()
     }
 
+    /** Home is on screen (at least partly). Off it, redrawing waits: you may be typing in another app. */
+    private var seen = false
+    private var stale = false
+
     override fun onStop() {
         super.onStop()
+        seen = false
         autoBackup()
         // Leaving home ends the chance to undo; removed widgets are deleted for real now.
         if (::undoBar.isInitialized) dismissUndo()
@@ -179,6 +187,7 @@ class LauncherActivity : Activity() {
             rebuild()
         }
         Shift.current(prefs).let { if (it != mode) switchMode(it) }
+        loadEvents()
         applyScene()
         refreshWeather()
         Popups.homeShowing = true
@@ -464,6 +473,7 @@ class LauncherActivity : Activity() {
         drawer.answersFor = { q, matches -> searchAnswers(q, matches) }
         bitter.onMore = { if (::drawer.isInitialized) drawer.requery() }
         drawer.categoryOf = { AppCategories.of(this, it.key.pkg) }
+        drawer.openedCount = { usage.count(it.key) }
         drawer.isNew = { isNewApp(it.key) }
         drawer.recentFor = {
             val hidden = prefs.hidden
@@ -521,7 +531,7 @@ class LauncherActivity : Activity() {
                 @Suppress("DEPRECATION")
                 insetBottom = insets.systemWindowInsetBottom
             }
-            positionChrome()
+            if (positionChrome() && ::apps.isInitialized) rebuild()
             notePanel.setInsets(insetTop, insetBottom)
             popupLayer.setPadding(Pixel.dpi(this, 10), insetTop + Pixel.dpi(this, 6), Pixel.dpi(this, 10), 0)
             insets
@@ -535,8 +545,11 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** Size the dock and pad the pages around the system bars. */
-    private fun positionChrome() {
+    /**
+     * Size the dock and pad the pages around the system bars.
+     * True if the number of pages side by side changed, so home needs a rebuild.
+     */
+    private fun positionChrome(): Boolean {
         applyTaskbar()
         dock.style = prefs.dockStyle
         dock.look.accent = prefs.accent
@@ -610,7 +623,7 @@ class LauncherActivity : Activity() {
         dock.requestLayout()
         dots.requestLayout()
         removeBar.requestLayout()
-        if (panesChanged && ::apps.isInitialized) rebuild()
+        return panesChanged
     }
 
     private fun applyPrefs() {
@@ -630,6 +643,7 @@ class LauncherActivity : Activity() {
         IconStyles.accent = prefs.accent
         IconStyles.tile = prefs.iconTile
         redrawIcons(drawer)
+        apps.warm()
         menu = PixelMenu(this, prefs.accent)
         followScreen()
         if (layout.grid != prefs.grid) {
@@ -654,7 +668,7 @@ class LauncherActivity : Activity() {
 
     /** After a launch, the hop moves to the app just used. */
     private fun updateWiggles(v: View) {
-        if (v is AppIconView) (v.tagItem as? AppKey)?.let { v.wiggle = wiggleFor(it) }
+        if (v is AppIconView) (v.tagItem as? AppKey)?.let { v.wiggle = wiggleFor(it); if (v.isNew) v.isNew = isNewApp(it) }
         if (v is ViewGroup) for (i in 0 until v.childCount) updateWiggles(v.getChildAt(i))
     }
 
@@ -666,38 +680,74 @@ class LauncherActivity : Activity() {
 
     // ---------------------------------------------------------------- drawing the home screen
 
-    /** Rebuild every page and the dock from [layout]. Cheap: hand-drawn icons, widget views reused. */
+    private var iconEdits = 0
+    private var dockMade = ""
+
+    /** Everything beyond the items themselves that changes how a page looks. */
+    private fun lookNow(): String {
+        val m = resources.displayMetrics
+        return "${prefs.version}|${apps.revision}|$iconEdits|${layout.cols()}x${layout.rows()}|${m.density}|${resources.configuration.fontScale}"
+    }
+
+    /** The very same items, unchanged. */
+    private fun mark(items: List<Item?>) = items.joinToString(";") { if (it == null) "-" else "${System.identityHashCode(it)}${it.toJson()}" }
+
+    /**
+     * Bring the pages and the dock in line with [layout]. A page that's just as it was is kept,
+     * so recolouring a folder or dropping an icon only redraws where it happened.
+     */
     private fun rebuild() {
+        stale = false
         val accent = prefs.accent
         val keepPage = workspace.currentPage
-        workspace.removeAllViews()
+        val look = lookNow()
+        val before = (0 until workspace.pageCount).mapNotNull { workspace.page(it) }
+        val reusable = before.groupBy { it.made }.mapValues { it.value.toMutableList() }
+        val pages = mutableListOf<CellLayout>()
         val liveWidgets = HashSet<Int>()
         layout.pages.forEachIndexed { pageIndex, items ->
+            items.forEach { w -> if (w is WidgetItem) w.all().forEach { liveWidgets.add(it.first) } }
+            val made = "$look|$pageIndex|${pageIndex in layout.unlabelledPages}|${mark(items)}"
+            reusable[made]?.removeFirstOrNull()?.let {
+                pages += it
+                return@forEachIndexed
+            }
             val page = CellLayout(this, layout.cols(), layout.rows())
+            page.made = made
             for (item in items) {
                 val view: View = when (item) {
                     is AppItem -> AppIconView(this).also { bindIcon(it, item.app, Source.HOME, item, pageIndex = pageIndex) }
                     is FolderItem -> AppIconView(this).also { bindFolder(it, item, pageIndex) }
                     is WidgetItem -> {
-                        item.all().forEach { liveWidgets.add(it.first) }
                         if (item.isStack) stackView(item) else widgetView(item)
                     }
                 }
                 (view.parent as? ViewGroup)?.removeView(view)
                 page.addView(view, CellParams(item.x, item.y, item.spanX, item.spanY))
             }
-            page.tag = pageIndex
-            workspace.addView(page)
+            pages += page
         }
         // Two panes: a lone last page gets an empty partner, ready to drop things on.
-        while (workspace.pageCount % workspace.panes != 0) workspace.addView(CellLayout(this, layout.cols(), layout.rows()))
+        while (pages.size % workspace.panes != 0) {
+            val spare = "$look|spare"
+            pages += reusable[spare]?.removeFirstOrNull() ?: CellLayout(this, layout.cols(), layout.rows()).apply { made = spare }
+        }
+        if (pages != before) {
+            workspace.removeAllViews()
+            pages.forEach { workspace.addView(it) }
+        }
         // Forget views for widgets that are gone.
         widgetViews.keys.retainAll(liveWidgets)
         workspace.snapTo(keepPage.coerceAtMost(workspace.pageCount - 1), animate = false)
 
-        dock.removeAllViews()
-        dock.slots = layout.dockShown(bigDock())
-        layout.allDock().take(dock.slots).forEachIndexed { slot, item ->
+        val slots = layout.dockShown(bigDock())
+        val dockItems = layout.allDock().take(slots)
+        val dockMark = "$look|$slots|${mark(dockItems)}"
+        if (dockMark != dockMade) {
+            dock.removeAllViews()
+            dock.slots = slots
+        }
+        if (dockMark != dockMade) dockItems.forEachIndexed { slot, item ->
             val view = AppIconView(this)
             when (item) {
                 is AppItem -> bindIcon(view, item.app, Source.DOCK, item, dockIndex = slot)
@@ -708,11 +758,14 @@ class LauncherActivity : Activity() {
             dock.addView(view, CellParams(slot, 0))
         }
 
+        dockMade = dockMark
+
         dots.accent = accent
         dots.count = workspace.screenCount
         dots.current = workspace.currentPage / workspace.panes
         drawer.setAccent(accent)
-        drawer.setApps(visibleApps())
+        // Closed, the drawer takes the current list as it opens.
+        if (drawer.visibility == View.VISIBLE) drawer.setApps(visibleApps())
         folderView.setAccent(accent)
         emptyHint.visibility = if (layout.pages.all { it.isEmpty() }) View.VISIBLE else View.GONE
         refreshDots()
@@ -781,8 +834,7 @@ class LauncherActivity : Activity() {
             save()
         }
         AppCategories.forget()
-        rebuild()
-        drawer.refresh()
+        if (seen) rebuild() else stale = true
     }
 
     /**
@@ -861,13 +913,13 @@ class LauncherActivity : Activity() {
         view.folderSprites = folder.apps.take(if (folder.style == "tv") 12 else 4).map { icons.get(it) }
         view.folderCover = folder.cover?.let { icons.get(it) }
         view.folderTint = folder.color
-        view.folderStyle = folder.style
+        view.folderStyle = if (folder.isPair) FolderArt.PAIR else folder.style
         view.folderCount = folder.apps.size
-        view.showCount = folder.showCount
+        view.showCount = folder.showCount && !folder.isPair
         view.label = folder.name
         view.showLabel = prefs.labels && pageIndex !in layout.unlabelledPages
         view.iconSizeDp = prefs.iconDp()
-        view.setOnClickListener { view.playOpen { openFolder(folder) } }
+        view.setOnClickListener { if (folder.isPair) launchPair(folder.apps[0], folder.apps[1]) else view.playOpen { openFolder(folder) } }
         view.setOnLongClickListener {
             showFolderMenu(view, folder)
             true
@@ -876,12 +928,37 @@ class LauncherActivity : Activity() {
     }
 
     private fun showFolderMenu(view: AppIconView, folder: FolderItem) {
+        val open = PixelMenu.Entry(if (folder.isPair) "Open both" else "Open") {
+            if (folder.isPair) launchPair(folder.apps[0], folder.apps[1]) else openFolder(folder)
+        }
         if (prefs.layoutLocked) {
-            menu.show(view, listOf(PixelMenu.Entry("Open") { openFolder(folder) }, PixelMenu.Entry("Layout locked") { locked() }), view.iconRect())
+            menu.show(view, listOf(open, PixelMenu.Entry("Layout locked") { locked() }), view.iconRect())
+            return
+        }
+        if (folder.isPair) {
+            menu.show(view, listOf(
+                open,
+                PixelMenu.Entry("Swap sides") {
+                    folder.apps.reverse()
+                    if (folder.name == pairName(folder.apps[1], folder.apps[0])) folder.name = pairName(folder.apps[0], folder.apps[1])
+                    saveAndRebuild()
+                },
+                PixelMenu.Entry("Colour") { showFolderColours(view, folder) },
+                PixelMenu.Entry("Turn into a folder") {
+                    unpair(folder)
+                    saveAndRebuild()
+                },
+                PixelMenu.Entry("Remove pair") {
+                    removing("${folder.name} removed. Both apps stay in the drawer") {
+                        layout.remove(folder)
+                        layout.allDock().indexOfFirst { it === folder }.takeIf { it >= 0 }?.let { layout.setDock(it, null) }
+                    }
+                },
+            ), view.iconRect())
             return
         }
         val entries = mutableListOf(
-            PixelMenu.Entry("Open") { openFolder(folder) },
+            open,
             PixelMenu.Entry("Style") { showFolderStyles(view, folder) },
             PixelMenu.Entry("Colour") { showFolderColours(view, folder) },
             PixelMenu.Entry("Sort A-Z") {
@@ -904,6 +981,12 @@ class LauncherActivity : Activity() {
         entries += PixelMenu.Entry(if (folder.showCount) "Hide app count" else "Show app count") {
             folder.showCount = !folder.showCount
             saveAndRebuild()
+        }
+        if (folder.apps.size == 2 && folder.apps.all { mainIntent(it) != null }) entries += PixelMenu.Entry("Turn into an app pair") {
+            folder.pair = true
+            folder.name = pairName(folder.apps[0], folder.apps[1])
+            saveAndRebuild()
+            Pixel.say(this, "Tap it to open both apps in split screen.")
         }
         entries += PixelMenu.Entry("Remove folder") {
             removing("${folder.name} removed. Its apps stay in the drawer") {
@@ -961,7 +1044,7 @@ class LauncherActivity : Activity() {
                 pairWith = null
                 if (first != key) {
                     closeDrawer()
-                    launchPair(first, key)
+                    if (pairToKeep) keepPair(first, key) else launchPair(first, key)
                     return
                 }
             }
@@ -1012,13 +1095,42 @@ class LauncherActivity : Activity() {
     /** The first app of a side-by-side pair, while the drawer waits for the second. */
     private var pairWith: AppKey? = null
 
-    /** Open the drawer to pick the app that goes next to [first]. */
-    private fun pickPartner(first: AppKey) {
+    /** The pair being picked is to be kept on home, rather than opened now. */
+    private var pairToKeep = false
+
+    /** Open the drawer to pick the app that goes next to [first]: to open now, or to [keep] on home. */
+    private fun pickPartner(first: AppKey, keep: Boolean = false) {
         menu.dismiss()
         pairWith = first
+        pairToKeep = keep
         openDrawer()
-        drawer.banner = "PICK AN APP TO OPEN NEXT TO ${apps.label(first).uppercase()}"
+        drawer.banner = if (keep) "PICK AN APP TO PAIR WITH ${apps.label(first).uppercase()}" else "PICK AN APP TO OPEN NEXT TO ${apps.label(first).uppercase()}"
     }
+
+    private fun pairName(a: AppKey, b: AppKey) = "${apps.label(a)} + ${apps.label(b)}"
+
+    /** Put an icon on home that opens [first] and [second] side by side. */
+    internal fun keepPair(first: AppKey, second: AppKey) {
+        if (locked()) return
+        if (mainIntent(first) == null || mainIntent(second) == null) {
+            Pixel.say(this, "Work apps and shortcuts can't open side by side, so they can't be paired.")
+            return
+        }
+        val pair = FolderItem(pairName(first, second), mutableListOf(first, second), 0, 0).apply { pair = true }
+        val page = layout.placeAnywhere(pair, workspace.currentPage)
+        saveAndRebuild()
+        workspace.snapTo(page)
+        root.post { hopLanded(pair) }
+    }
+
+    /** An ordinary folder again, with an ordinary name if it still had the pair's. */
+    private fun unpair(folder: FolderItem) {
+        if (!folder.isPair) return
+        if (folder.name == pairName(folder.apps[0], folder.apps[1])) folder.name = folderNameFor(folder.apps)
+        folder.pair = false
+    }
+
+    private fun folderNameFor(keys: List<AppKey>) = AppCategories.folderName(keys.map { AppCategories.of(this, it.pkg) })
 
     /** The app last opened side by side with [key], if it's still installed. */
     private fun lastPartner(key: AppKey): AppKey? {
@@ -1150,8 +1262,10 @@ class LauncherActivity : Activity() {
         if (!prefs.autoBackup || !account.signedIn) return
         val now = System.currentTimeMillis()
         if (changedAt <= account.lastBackup || now - account.lastBackup < 10 * 60_000L) return
-        account.backUp(LayoutStore.backupJson(this, prefs)) { r ->
-            account.backupProblem = r.exceptionOrNull()?.message
+        // Home closes as an app opens: gathering the backup mustn't slow that down.
+        Work.io.execute {
+            val json = LayoutStore.backupJson(this, prefs)
+            root.post { account.backUp(json) { r -> account.backupProblem = r.exceptionOrNull()?.message } }
         }
     }
 
@@ -1491,6 +1605,30 @@ class LauncherActivity : Activity() {
     }
 
     /** Fill Today: date, weather, calendar, now playing, then your widgets and the add button. */
+    /** What's next on the calendar, read in the background; null until it has been. */
+    private var coming: List<UpcomingEvent>? = null
+    private var eventsAt = 0L
+
+    /** Read the calendar if it's been a few seconds, and redraw Today only if something changed. */
+    private fun loadEvents() {
+        if (!CalendarSource.hasPermission(this)) {
+            coming = null
+            eventsAt = 0L
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (coming != null && now - eventsAt < 5_000) return
+        eventsAt = now
+        Work.io.execute {
+            val list = CalendarSource.upcoming(this)
+            root.post {
+                if (list == coming) return@post
+                coming = list
+                if (today.visibility == View.VISIBLE) renderToday()
+            }
+        }
+    }
+
     private fun renderToday() {
         val accent = prefs.accent
         val cards = today.cards
@@ -1505,7 +1643,9 @@ class LauncherActivity : Activity() {
             renderTodayEditor(cards, accent)
             return
         }
-        val events = if (CalendarSource.hasPermission(this)) CalendarSource.upcoming(this) else null
+        val asked = !CalendarSource.hasPermission(this)
+        val events = if (asked) null else coming
+        loadEvents()
         val hidden = prefs.todayHidden
         for (key in TodayOrder.order(prefs)) {
             if (key in hidden) continue
@@ -1518,7 +1658,8 @@ class LauncherActivity : Activity() {
                 }
                 "weather" -> TodayCards.weather(this, accent, lastWeather.takeIf { prefs.weather },
                     if (prefs.weather) weather.problem else null, prefs.fahrenheit) { startActivity(Intent(this, SettingsActivity::class.java)) }
-                "events" -> TodayCards.events(this, accent, events,
+                // Allowed but not read yet: nothing for a moment, rather than "nothing coming up".
+                "events" -> if (!asked && events == null) null else TodayCards.events(this, accent, events,
                     onAsk = { requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), REQ_CALENDAR) },
                     onOpen = { e ->
                         try {
@@ -1692,6 +1833,7 @@ class LauncherActivity : Activity() {
                 val top = loc[1] - wsLoc[1]
                 if (x < left || x > left + v.width || y < top || y > top + v.height) continue
                 val folder = v.tagItem as? FolderItem
+                if (folder != null && folder.isPair) return { launchPair(folder.apps[0], folder.apps[1]) }
                 if (folder != null) return folder.apps.firstOrNull()?.let { first -> { launch(first, v) } }
                 val item = layout.pages.getOrNull(i)?.firstOrNull { it is AppItem && it.app == v.tagItem } as? AppItem
                 val shortcut = item?.swipe ?: return null
@@ -1822,6 +1964,7 @@ class LauncherActivity : Activity() {
             val side = minOf(bmp.width, bmp.height)
             val square = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
             icons.setCustom(key, android.graphics.drawable.BitmapDrawable(resources, square))
+            iconEdits++
             rebuild()
             drawer.refresh()
         } catch (e: Exception) {
@@ -1863,9 +2006,8 @@ class LauncherActivity : Activity() {
         if (drawer.visibility == View.VISIBLE) return
         Sounds.play(this, "sfx_drawer", volume = 0.45f)
         menu.dismiss()
-        drawer.setApps(visibleApps())
         drawer.cellHeight = Pixel.dpi(this, prefs.iconDp() + 40)
-        drawer.reset()
+        drawer.open(visibleApps())
         setDrawerProgress(0f)
         drawer.visibility = View.VISIBLE
     }
@@ -2130,6 +2272,7 @@ class LauncherActivity : Activity() {
         }
         if (!pinned) {
             entries += PixelMenu.Entry("Open side by side…") { pickPartner(key) }
+            if (source != Source.FOLDER) entries += PixelMenu.Entry("Make an app pair…") { pickPartner(key, keep = true) }
             lastPartner(key)?.let { other ->
                 entries += PixelMenu.Entry("Open with ${apps.label(other)}") { launchPair(key, other) }
             }
@@ -2275,11 +2418,29 @@ class LauncherActivity : Activity() {
                 rebuild()
                 landed?.let { tag -> root.post { hopLanded(tag) } }
                 landed = null
+                stepped.takeIf { it.isNotEmpty() }?.let { m -> root.post { slideAside(m) } }
+                stepped = emptyList()
                 undoAfterDrag?.let { showUndo(undoAfterDragText, it) }
                 undoAfterDrag = null
             }
         }
         return true
+    }
+
+    /** What the last drop pushed aside. */
+    private var stepped: List<HomeLayout.Moved> = emptyList()
+
+    /** Show the icons that made room gliding from where they were. */
+    private fun slideAside(moved: List<HomeLayout.Moved>) {
+        if (!Pixel.motion(this)) return
+        for (m in moved) {
+            val page = workspace.page(layout.pages.indexOfFirst { it.contains(m.item) }) ?: continue
+            val v = (0 until page.childCount).map { page.getChildAt(it) }
+                .firstOrNull { (it.layoutParams as? CellParams)?.let { p -> p.x == m.item.x && p.y == m.item.y } == true } ?: continue
+            v.translationX = (m.fromX - m.item.x) * page.cellWidth()
+            v.translationY = (m.fromY - m.item.y) * page.cellHeight()
+            v.animate().translationX(0f).translationY(0f).setDuration(280).setInterpolator(Ease.move).start()
+        }
     }
 
     private fun flipPageDuringDrag() {
@@ -2410,7 +2571,7 @@ class LauncherActivity : Activity() {
                     occupant is AppItem && app != null -> {
                         if (occupant.app == app) return false
                         removeFromSource(info)
-                        val made = FolderItem("Folder", mutableListOf(occupant.app, app), slot, 0)
+                        val made = FolderItem(folderNameFor(listOf(occupant.app, app)), mutableListOf(occupant.app, app), slot, 0)
                         layout.setDock(slot, made)
                         landed = made
                     }
@@ -2418,6 +2579,7 @@ class LauncherActivity : Activity() {
                     occupant is FolderItem && app != null -> {
                         if (occupant === info.folder || occupant.apps.contains(app)) return false
                         removeFromSource(info)
+                        unpair(occupant)
                         occupant.apps.add(app)
                         landed = occupant
                     }
@@ -2447,19 +2609,42 @@ class LauncherActivity : Activity() {
                         removeFromSource(info)
                         val page = layout.pages[target.page]
                         page.remove(occupant)
-                        val made = FolderItem("Folder", mutableListOf(occupant.app, app), occupant.x, occupant.y)
+                        val made = FolderItem(folderNameFor(listOf(occupant.app, app)), mutableListOf(occupant.app, app), occupant.x, occupant.y)
                         page.add(made)
                         landed = made
                     }
                     occupant is FolderItem && app != null -> {
                         if (occupant === info.folder || occupant.apps.contains(app)) return false
                         removeFromSource(info)
+                        unpair(occupant)
                         occupant.apps.add(app)
                         landed = occupant
                     }
+                    // One icon on a widget: it goes right beside the widget.
+                    occupant is WidgetItem && w == 1 && h == 1 -> {
+                        val spot = layout.nearestFree(target.page, target.x, target.y, ignore = setOfNotNull(moving))
+                        if (spot == null) {
+                            Pixel.say(this, "That page is full.")
+                            return false
+                        }
+                        removeFromSource(info)
+                        val item = moving ?: AppItem(app!!, 0, 0)
+                        item.x = spot.first
+                        item.y = spot.second
+                        layout.pages[target.page].add(item)
+                    }
+                    // Anything else: what's there steps aside.
                     else -> {
-                        Pixel.say(this, "No room there.")
-                        return false
+                        val moved = moving?.let { layout.makeRoom(target.page, target.x, target.y, w, h, it) }
+                        if (moved == null || moving == null) {
+                            Pixel.say(this, "There isn't enough room on that page.")
+                            return false
+                        }
+                        removeFromSource(info)
+                        moving.x = target.x
+                        moving.y = target.y
+                        layout.pages[target.page].add(moving)
+                        stepped = moved
                     }
                 }
                 return true
@@ -2725,10 +2910,8 @@ class LauncherActivity : Activity() {
 
     private fun save() {
         changedAt = System.currentTimeMillis()
-        try {
-            store.save(layout)
-        } catch (e: Exception) {
-            Pixel.say(this, "Couldn't save your home screen layout. The phone may be out of space.")
+        store.saveSoon(layout) {
+            runOnUiThread { Pixel.say(this, "Couldn't save your home screen layout. The phone may be out of space.") }
         }
     }
 

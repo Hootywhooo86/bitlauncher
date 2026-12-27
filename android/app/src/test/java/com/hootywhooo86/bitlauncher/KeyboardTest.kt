@@ -69,6 +69,30 @@ class KeyboardTest {
     }
 
     @Test
+    fun aScreenReaderCanNameAndPressEveryKey() {
+        val r = rig(options = EditorInfo.IME_ACTION_SEARCH)
+        val nodes = r.board.accessibilityNodeProvider
+        fun press(name: String) {
+            val i = r.board.spots().indexOfFirst { it.name.equals(name, true) }
+            assertTrue("no key called $name", i >= 0)
+            assertEquals(r.board.spots()[i].name, nodes.createAccessibilityNodeInfo(i)!!.contentDescription)
+            assertTrue(nodes.performAction(i, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
+            idle()
+        }
+        press("Capital H")
+        press("i")
+        press("Space")
+        press("o")
+        assertEquals("Hi o", r.box.text.toString())
+        press("Delete")
+        assertEquals("Hi ", r.box.text.toString())
+        press("Symbols")
+        press("Question mark")
+        assertTrue(r.box.text.toString().endsWith("?"))
+        assertTrue(r.board.spots().none { it.name.isBlank() })
+    }
+
+    @Test
     fun layoutIsTheFamiliarOneWithNumbersOnTop() {
         val rows = KeyLayouts.rows(KeyLayouts.Mode.LETTERS, KeyLayouts.Field.TEXT, globe = true)
         assertEquals("1234567890", rows[1].keys.joinToString("") { it.text })

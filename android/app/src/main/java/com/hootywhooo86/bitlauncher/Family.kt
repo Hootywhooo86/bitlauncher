@@ -135,7 +135,11 @@ object FamilyFeed {
 class FamilyAccount(private val context: Context) {
     private val store = SecureStore(context)
     private val sp = context.getSharedPreferences("familyInfo", Context.MODE_PRIVATE)
-    private val worker = Executors.newSingleThreadExecutor()
+    private companion object {
+        /** One for the app, however many screens talk to the account. */
+        val WORKER = Executors.newSingleThreadExecutor()
+    }
+    private val worker get() = WORKER
     private val main = Handler(Looper.getMainLooper())
 
     val email: String? get() = sp.getString("email", null)

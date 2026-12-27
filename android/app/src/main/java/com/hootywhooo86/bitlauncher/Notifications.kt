@@ -157,7 +157,16 @@ object NotificationHub {
         changed()
     }
 
-    private fun changed() = main.post { listeners.toList().forEach { it() } }
+    private val telling = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** A download updating its bar can call this many times a second: one round of news covers them all. */
+    private fun changed() {
+        if (!telling.compareAndSet(false, true)) return
+        main.post {
+            telling.set(false)
+            listeners.toList().forEach { it() }
+        }
+    }
 
     /** Has the user granted bitlauncher notification access? */
     fun hasAccess(context: Context): Boolean {

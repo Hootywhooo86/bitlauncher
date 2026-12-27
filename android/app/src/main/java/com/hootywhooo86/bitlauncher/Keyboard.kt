@@ -1386,6 +1386,8 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         private const val REPEAT_MS = 50L
         private const val TOOL_CELLS = 7f
         private const val FAST_MS = 140L
+        /** Stands in for a finger when a screen reader presses a key. */
+        private const val SPOKEN = -2
         private val ARROWS = setOf("left", "right", "up", "down")
     }
 
@@ -2299,9 +2301,200 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         return true
     }
 
-    private fun begin(id: Int, x: Float, y: Float) {
+    // ------------------------------------------------------------------ screen readers
+
+    /** Something to touch, as a screen reader sees it. [lift]: letting go over it types it. */
+    internal class Spot(val name: String, val at: RectF, val lift: Boolean)
+
+    /** Every key with a name, the word strip, emoji and clips cut into the pieces you'd tap. */
+    internal fun spots(): List<Spot> {
         layoutKeys()
-        val p = aimedHit(x, y) ?: return
+        val out = mutableListOf<Spot>()
+        for (p in placed) {
+            val k = p.key
+            val r = p.hit
+            val name = when (k.kind) {
+                KeyKind.NONE, KeyKind.GRIP -> continue
+                KeyKind.CHAR -> KeyNames.of(typist.shown(k.text))
+                KeyKind.SPACE -> "Space"
+                KeyKind.BACK -> "Delete"
+                KeyKind.SHIFT -> "Shift"
+                KeyKind.ENTER -> "Enter"
+                KeyKind.SYM -> "Symbols"
+                KeyKind.SYM2 -> "More symbols"
+                KeyKind.ABC -> "Letters"
+                KeyKind.GLOBE -> "Next keyboard"
+                KeyKind.GEAR -> "Keyboard settings"
+                KeyKind.HIDE -> if (searching) "Close search" else "Hide keyboard"
+                KeyKind.EMOJI -> "Emoji"
+                KeyKind.EMOJI_SEARCH -> "Search emoji"
+                KeyKind.GIF_SEARCH -> "Search GIFs"
+                KeyKind.CLEAR -> "Clear clipboard"
+                KeyKind.SIDE -> "Move keys to the other side"
+                KeyKind.FULL -> "Full-size keyboard"
+                KeyKind.EMOJI_TAB -> "Emoji group ${k.text.toInt() + 1}"
+                KeyKind.EDIT -> KeyNames.edit(k.text)
+                KeyKind.SUGGEST -> {
+                    val words = typist.bar
+                    if (searching) out += Spot("Close search", r, false)
+                    else if (words.isEmpty() || toolsMode()) {
+                        val w = r.width() / TOOL_CELLS
+                        KeyNames.TOOLS.forEachIndexed { i, n -> out += Spot(n, RectF(r.left + i * w, r.top, r.left + (i + 1) * w, r.bottom), false) }
+                    } else {
+                        val w = r.width() / 3f
+                        words.take(3).forEachIndexed { i, word ->
+                            val slot = if (words.size == 1) 1 else i
+                            out += Spot("$word, suggestion", RectF(r.left + slot * w, r.top, r.left + (slot + 1) * w, r.bottom), false)
+                        }
+                    }
+                    continue
+                }
+                KeyKind.EMOJI_GRID -> {
+                    val g = p.draw
+                    val (cols, cellW, cellH) = gridCells(g)
+                    emojiList().forEachIndexed { i, e -> cell(g, i, cols, cellW, cellH)?.let { out += Spot(e, it, false) } }
+                    continue
+                }
+                KeyKind.GIF_GRID -> {
+                    val g = p.draw
+                    val (cols, cellW, cellH) = gifCells(g)
+                    gifs.indices.forEach { i -> cell(g, i, cols, cellW, cellH)?.let { out += Spot("GIF ${i + 1}", it, false) } }
+                    continue
+                }
+                KeyKind.CLIP_LIST -> {
+                    val g = p.draw
+                    Clips.all().forEachIndexed { i, c -> cell(g, i, 1, g.width(), clipRowH())?.let { out += Spot("Paste ${c.text.take(60)}", it, false) } }
+                    continue
+                }
+            }
+            val typing = k.kind in setOf(KeyKind.CHAR, KeyKind.SPACE, KeyKind.BACK, KeyKind.SHIFT, KeyKind.ENTER, KeyKind.SYM, KeyKind.SYM2, KeyKind.ABC)
+            out += Spot(name, r, typing)
+        }
+        return out
+    }
+
+    /** Where item [i] of a scrolled grid is on screen; null if it's scrolled out of sight. */
+    private fun cell(g: RectF, i: Int, cols: Int, w: Float, h: Float): RectF? {
+        val top = g.top + (i / cols) * h - scroll
+        if (top + h / 2 < g.top || top + h / 2 > g.bottom) return null
+        val left = g.left + (i % cols) * w
+        return RectF(left, maxOf(top, g.top), left + w, minOf(top + h, g.bottom))
+    }
+
+    /** Press whatever is at the middle of [s], as a finger would. */
+    internal fun press(s: Spot) {
+        press?.let { finish(it, false) }
+        begin(SPOKEN, s.at.centerX(), s.at.centerY(), exact = true)
+        press?.let { finish(it, true) }
+        nodes.sendAccessibilityEventForChange()
+    }
+
+    private inner class Nodes : android.view.accessibility.AccessibilityNodeProvider() {
+        var focused = -1
+
+        override fun createAccessibilityNodeInfo(id: Int): android.view.accessibility.AccessibilityNodeInfo? {
+            val me = this@KeyboardView
+            val spots = spots()
+            if (id == HOST_VIEW_ID) {
+                @Suppress("DEPRECATION")
+                val info = android.view.accessibility.AccessibilityNodeInfo.obtain(me)
+                onInitializeAccessibilityNodeInfo(info)
+                spots.indices.forEach { info.addChild(me, it) }
+                return info
+            }
+            val s = spots.getOrNull(id) ?: return null
+            @Suppress("DEPRECATION")
+            val info = android.view.accessibility.AccessibilityNodeInfo.obtain(me, id)
+            info.packageName = context.packageName
+            info.className = "android.widget.Button"
+            info.contentDescription = s.name
+            info.setParent(me)
+            val b = android.graphics.Rect().also { s.at.roundOut(it) }
+            @Suppress("DEPRECATION")
+            info.setBoundsInParent(b)
+            val loc = IntArray(2)
+            getLocationOnScreen(loc)
+            b.offset(loc[0], loc[1])
+            info.setBoundsInScreen(b)
+            info.isEnabled = true
+            info.isClickable = true
+            info.isVisibleToUser = isShown
+            info.isAccessibilityFocused = focused == id
+            info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            info.addAction(if (focused == id) android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                else android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
+            return info
+        }
+
+        override fun performAction(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            if (id == HOST_VIEW_ID) return this@KeyboardView.performAccessibilityAction(action, args)
+            val s = spots().getOrNull(id) ?: return false
+            return when (action) {
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK -> { press(s); true }
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    if (focused == id) return false
+                    focused = id
+                    tell(id, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED, s.name)
+                    true
+                }
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    if (focused != id) return false
+                    focused = -1
+                    tell(id, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED, s.name)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        fun tell(id: Int, type: Int, name: String) {
+            if (!listened()) return
+            @Suppress("DEPRECATION")
+            val e = android.view.accessibility.AccessibilityEvent.obtain(type)
+            e.setSource(this@KeyboardView, id)
+            e.packageName = context.packageName
+            e.className = "android.widget.Button"
+            e.contentDescription = name
+            parent?.requestSendAccessibilityEvent(this@KeyboardView, e)
+        }
+
+        /** The keys changed (symbols, suggestions): have them read again. */
+        fun sendAccessibilityEventForChange() {
+            if (listened()) this@KeyboardView.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        }
+    }
+
+    private val nodes = Nodes()
+    private val a11y by lazy { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
+    private fun listened() = a11y?.isEnabled == true
+    private var hovered = -1
+
+    override fun getAccessibilityNodeProvider(): android.view.accessibility.AccessibilityNodeProvider = nodes
+
+    /** Exploring by touch: each key is spoken as the finger reaches it, and lifting types it. */
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        if (a11y?.isTouchExplorationEnabled != true) return super.onHoverEvent(e)
+        val spots = spots()
+        val now = spots.indexOfFirst { it.at.contains(e.x, e.y) }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (now != hovered) {
+                spots.getOrNull(hovered)?.let { nodes.tell(hovered, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_EXIT, it.name) }
+                hovered = now
+                spots.getOrNull(now)?.let { nodes.tell(now, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_ENTER, it.name) }
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                val s = spots.getOrNull(hovered)
+                if (s != null) nodes.tell(hovered, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_EXIT, s.name)
+                hovered = -1
+                if (s != null && s.lift && now >= 0 && spots[now] === s) press(s)
+            }
+        }
+        return true
+    }
+
+    private fun begin(id: Int, x: Float, y: Float, exact: Boolean = false) {
+        layoutKeys()
+        val p = (if (exact) hit(x, y) else aimedHit(x, y)) ?: return
         val pr = Press(id, p, x, y)
         if (p.key.kind == KeyKind.CHAR && swipe && typist.mode == KeyLayouts.Mode.LETTERS && typist.wordHelp) pr.path += x to y
         press = pr
@@ -2456,7 +2649,7 @@ class KeyboardView(context: Context, private val host: KeyHost) : View(context) 
         if (commit) when (k.kind) {
             KeyKind.CHAR -> when {
                 p.held && preview.alts.isNotEmpty() -> typist.type(preview.alts[p.altIndex.coerceIn(0, preview.alts.size - 1)])
-                !p.held -> { noteAim(p); typist.type(k.text) }
+                !p.held -> { if (p.id != SPOKEN) noteAim(p); typist.type(k.text) }
             }
             KeyKind.SPACE -> if (!p.dragging && !p.held) typist.type(" ")
             KeyKind.ENTER -> if (searching) endSearch(true) else typist.enter()

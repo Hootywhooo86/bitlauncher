@@ -16,6 +16,13 @@ class LayoutStore(context: Context, mode: String = Shift.HOME, inner: Boolean = 
     private val previous = File(context.filesDir, "$name.prev.json")
 
     fun load(grid: GridSize): HomeLayout {
+        // Saved a moment ago and still on its way to disk.
+        waiting[file.path]?.let { text ->
+            try {
+                return HomeLayout.fromJson(JSONObject(text)).also { it.resize(grid) }
+            } catch (e: Exception) {
+            }
+        }
         for (f in listOf(file, previous)) {
             try {
                 if (f.exists()) return HomeLayout.fromJson(JSONObject(f.readText())).also { it.resize(grid) }
@@ -27,11 +34,38 @@ class LayoutStore(context: Context, mode: String = Shift.HOME, inner: Boolean = 
     }
 
     /** True if there's no saved layout yet (first run). */
-    fun isFirstRun(): Boolean = !file.exists() && !previous.exists()
+    fun isFirstRun(): Boolean = !waiting.containsKey(file.path) && !file.exists() && !previous.exists()
 
     fun save(layout: HomeLayout) {
+        val text = layout.toJson().toString()
+        synchronized(lock) {
+            waiting.remove(file.path) // an older save still queued mustn't land on top of this one
+            write(text)
+        }
+    }
+
+    /**
+     * Save without holding up the screen. The layout is copied now and written in the background;
+     * [load] sees it straight away. [failed] is called (in the background) if it can't be written.
+     */
+    fun saveSoon(layout: HomeLayout, failed: (Exception) -> Unit) {
+        waiting[file.path] = layout.toJson().toString()
+        writer.execute {
+            synchronized(lock) {
+                val text = waiting[file.path] ?: return@execute // a newer save already covered it
+                try {
+                    write(text)
+                } catch (e: Exception) {
+                    failed(e)
+                }
+                waiting.remove(file.path, text)
+            }
+        }
+    }
+
+    private fun write(text: String) {
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(layout.toJson().toString())
+        tmp.writeText(text)
         if (file.exists()) file.copyTo(previous, overwrite = true)
         if (!tmp.renameTo(file)) {
             tmp.copyTo(file, overwrite = true)
@@ -40,6 +74,11 @@ class LayoutStore(context: Context, mode: String = Shift.HOME, inner: Boolean = 
     }
 
     companion object {
+        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val lock = Any()
+        /** Layouts saved but not on disk yet, by file. */
+        private val waiting = java.util.concurrent.ConcurrentHashMap<String, String>()
+
         /** A backup is both layouts (Home and, if you've made one, Work) plus settings. */
         fun backupJson(context: Context, prefs: Prefs): JSONObject {
             val home = LayoutStore(context, Shift.HOME)

@@ -37,16 +37,22 @@ object IconStyles {
 
     /** Shapes are drawn on a 32 grid and scaled up to the sprite size. */
     private val K get() = S / 32
-    private val cache = WeakHashMap<Bitmap, Pair<String, Bitmap>>()
+    private class Styled(val look: String, val accent: Int, val tile: Int, val ink: Int, val bg: Int, val bitmap: Bitmap)
+    private val cache = WeakHashMap<Bitmap, Styled>()
 
     /** [sprite] in the current look. */
     fun styled(sprite: Bitmap): Bitmap {
         val look = current
         if (look == "sprite") return sprite
-        val key = "$look|$accent|$tile|${Pixel.INK}|${Pixel.BG}"
-        synchronized(cache) { cache[sprite]?.let { if (it.first == key) return it.second } }
+        val accent = accent
+        val tile = tile
+        val ink = Pixel.INK
+        val bg = Pixel.BG
+        synchronized(cache) { cache[sprite] }?.let {
+            if (it.look == look && it.accent == accent && it.tile == tile && it.ink == ink && it.bg == bg) return it.bitmap
+        }
         val out = Bitmap.createBitmap(render(pixels(sprite), look, accent, tile), S, S, Bitmap.Config.ARGB_8888)
-        synchronized(cache) { cache[sprite] = key to out }
+        synchronized(cache) { cache[sprite] = Styled(look, accent, tile, ink, bg, out) }
         return out
     }
 

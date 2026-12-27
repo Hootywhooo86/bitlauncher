@@ -86,6 +86,7 @@ class BitterSearchView(
     private val appRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val results = LinearLayout(context).apply { orientation = VERTICAL }
     private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(results) }
+    private val usage = Usage(context)
     private var shownApps: List<AppEntry> = emptyList()
     private var answers: List<DrawerView.Answer> = emptyList()
 
@@ -153,7 +154,7 @@ class BitterSearchView(
                 val q = field.text.toString()
                 SearchHistory.add(context, q)
                 val first = shownApps.firstOrNull()
-                if (q.isNotBlank() && first != null && first.label.startsWith(q.trim(), true)) onOpenApp(first)
+                if (q.isNotBlank() && first != null && AppSearch.sure(first, q)) onOpenApp(first)
                 else answers.firstOrNull()?.action?.invoke()
                 true
             } else false
@@ -172,17 +173,12 @@ class BitterSearchView(
         val n = prefs.searchApps
         if (n == 0) return emptyList()
         if (q.isBlank()) {
-            val usage = Usage(context)
             val byId = all.associateBy { it.key.id() }
             val recent = usage.recent().mapNotNull { byId[it.id()] }
             val most = all.sortedByDescending { usage.count(it.key) }
             return (recent + most).distinctBy { it.key.id() }.take(n)
         }
-        val t = q.trim()
-        val starts = all.filter { it.label.startsWith(t, true) }
-        val words = all.filter { a -> a !in starts && a.label.split(' ').any { it.startsWith(t, true) } }
-        val within = all.filter { it !in starts && it !in words && it.label.contains(t, true) }
-        return (starts + words + within).take(n)
+        return AppSearch.find(all, q) { usage.count(it.key) }.take(n)
     }
 
     fun render() {

@@ -38,7 +38,7 @@ object Pixel {
     /** Pick up the saved theme; screens call this when they start. */
     fun load(context: Context) {
         val prefs = Prefs(context)
-        IconCache.SIZE = if (prefs.pixelDetail == "chunky") 32 else 64
+        IconCache.SIZE = when (prefs.pixelDetail) { "chunky" -> 32; "ultra" -> 128; else -> 64 }
         val key = prefs.theme
         theme = if (key == "custom") custom(prefs) else THEMES.firstOrNull { it.key == key } ?: THEMES[0]
     }
@@ -110,7 +110,9 @@ object Pixel {
      * Whether to animate: the user's own switch, and the phone's "remove animations"
      * (developer options and accessibility) both get a say.
      */
-    fun motion(context: Context): Boolean = Prefs(context).animations && ValueAnimator.areAnimatorsEnabled()
+    // Asked on every frame of a scroll, so it reads the one setting rather than opening them all.
+    fun motion(context: Context): Boolean =
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("animations", true) && ValueAnimator.areAnimatorsEnabled()
 
     /** One honest sentence, never a silent no-op. */
     fun say(context: Context, sentence: String) {

@@ -122,7 +122,10 @@ object WeatherCodes {
  */
 class WeatherClient(private val context: Context) {
     private val file = File(context.filesDir, "weather.json")
-    private val worker = Executors.newSingleThreadExecutor()
+    private companion object {
+        val WORKER = Executors.newSingleThreadExecutor()
+    }
+    private val worker get() = WORKER
     private val main = Handler(Looper.getMainLooper())
 
     /** Why there's no weather, in one honest sentence; null when there is. */

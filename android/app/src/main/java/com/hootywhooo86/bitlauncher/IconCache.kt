@@ -7,9 +7,10 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Turns app icons into 32x32 pixel sprites, once. Memory first, then a small PNG on disk;
+ * Turns app icons into pixel sprites (32, 64 or 128 across), once. Memory first, then a small PNG on disk;
  * the expensive step only runs when an app is installed or updated.
  */
 class IconCache(context: Context) {
@@ -19,19 +20,28 @@ class IconCache(context: Context) {
     /** Icons you picked yourself for an app; these win over the app's and the icon pack's. */
     private val customDir = File(context.filesDir, "custom-icons").apply { mkdirs() }
     private val stamps = context.getSharedPreferences(if (SIZE == 32) "iconStamps" else "iconStamps$SIZE", Context.MODE_PRIVATE)
-    private val memory = HashMap<String, Bitmap>()
+    // Safe from any thread without waiting: drawing never stands behind the maker of sprites.
+    private val memory = object : android.util.LruCache<String, Bitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 + 1
+    }
+    private val names = ConcurrentHashMap<String, String>()
+
+    /** File names of the icons you picked, so apps without one don't cost a look at the disk. */
+    private val customNames = picked.getOrPut(customDir.path) {
+        ConcurrentHashMap.newKeySet<String>().also { s -> customDir.list()?.let(s::addAll) }
+    }
 
     /** The sprite for [key], or null if we have never seen it. Fast enough for the UI thread. */
-    @Synchronized
     fun get(key: AppKey): Bitmap? {
         val id = key.id()
-        memory["custom:$id"]?.let { return it }
-        val custom = fileFor(id, customDir)
-        if (custom.exists()) BitmapFactory.decodeFile(custom.path)?.let { memory["custom:$id"] = it; return it }
+        if (customNames.isNotEmpty() && nameFor(id) in customNames) {
+            memory["custom:$id"]?.let { return it }
+            BitmapFactory.decodeFile(fileFor(id, customDir).path)?.let { memory.put("custom:$id", it); return it }
+        }
         memory[id]?.let { return it }
         val file = fileFor(id)
         if (!file.exists()) return null
-        return BitmapFactory.decodeFile(file.path)?.also { memory[id] = it }
+        return BitmapFactory.decodeFile(file.path)?.also { memory.put(id, it) }
     }
 
     /** Any sprite we have for an app's package (for places that only know the package, like notifications). */
@@ -49,13 +59,12 @@ class IconCache(context: Context) {
         val drawable = icon() ?: return false
         val sprite = pixelate(drawable)
         fileFor(id).outputStream().use { sprite.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        synchronized(this) { memory[id] = sprite }
+        memory.put(id, sprite)
         stamps.edit().putLong(id, stamp).apply()
         return true
     }
 
     /** Forget a package's sprites so they're rebuilt (its icon may have changed). */
-    @Synchronized
     fun invalidate(pkg: String) {
         val ids = stamps.all.keys.filter { it.startsWith("$pkg/") }
         val edit = stamps.edit()
@@ -68,28 +77,32 @@ class IconCache(context: Context) {
     }
 
     /** Use [drawable] (pixelated) as this app's icon from now on. */
-    @Synchronized
     fun setCustom(key: AppKey, drawable: Drawable) {
         val sprite = pixelate(drawable)
         fileFor(key.id(), customDir).outputStream().use { sprite.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        memory["custom:${key.id()}"] = sprite
+        memory.put("custom:${key.id()}", sprite)
+        customNames.add(nameFor(key.id()))
     }
 
-    @Synchronized
     fun clearCustom(key: AppKey) {
         fileFor(key.id(), customDir).delete()
+        customNames.remove(nameFor(key.id()))
         memory.remove("custom:${key.id()}")
     }
 
-    fun hasCustom(key: AppKey) = fileFor(key.id(), customDir).exists()
+    fun hasCustom(key: AppKey) = nameFor(key.id()) in customNames
 
-    private fun fileFor(id: String, folder: File = dir): File {
-        val hash = MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(folder, "$hash.png")
+    private fun nameFor(id: String): String = names.getOrPut(id) {
+        MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { "%02x".format(it) } + ".png"
     }
 
+    private fun fileFor(id: String, folder: File = dir): File = File(folder, nameFor(id))
+
     companion object {
-        /** Sprite edge in pixels: 32 (chunky) or 64 (fine), from the Pixel detail setting. */
+        /** Shared by every IconCache, so an icon picked in one place shows in the others. */
+        private val picked = ConcurrentHashMap<String, MutableSet<String>>()
+
+        /** Sprite edge in pixels: 32 (chunky), 64 (fine) or 128 (ultra), from the Pixel detail setting. */
         @Volatile
         var SIZE = 64
         private val INNER get() = SIZE - 2

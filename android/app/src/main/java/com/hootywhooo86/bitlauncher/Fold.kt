@@ -45,6 +45,12 @@ object AppCategories {
         }
     }
 
+    /** A name for a new folder holding these: "Games" if that's what they both are, otherwise "Folder". */
+    fun folderName(categories: List<String>): String {
+        val c = categories.distinct().singleOrNull()?.takeIf { it != "OTHER" && it in ORDER } ?: return "Folder"
+        return c.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
     /** Apps reinstalled or updated can change category. */
     fun forget() = cache.clear()
 }

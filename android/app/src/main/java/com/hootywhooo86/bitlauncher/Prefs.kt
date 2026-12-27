@@ -511,7 +511,7 @@ class Prefs(context: Context) {
         get() = sp.getString("iconMotion", "off")!!
         set(v) = sp.edit().putString("iconMotion", v).apply()
 
-    /** "fine" (64-pixel sprites, the 128 look) or "chunky" (32-pixel, the original). */
+    /** "fine" (64-pixel sprites), "ultra" (128-pixel) or "chunky" (32-pixel, the original). */
     var pixelDetail: String
         get() = sp.getString("pixelDetail", "fine")!!
         set(v) = sp.edit().putString("pixelDetail", v).apply()

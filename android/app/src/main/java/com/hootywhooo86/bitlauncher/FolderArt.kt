@@ -24,6 +24,9 @@ object FolderArt {
         "tv" to "CRT TV",
     )
 
+    /** An app pair isn't a folder style you pick; it's two apps that open together. */
+    const val PAIR = "pair"
+
     // Made on first draw, so the style list can be read anywhere (tests included).
     private val p by lazy { Paint().apply { isAntiAlias = false } }
     private val sprite by lazy { Paint().apply { isFilterBitmap = false; isAntiAlias = false } }
@@ -53,20 +56,36 @@ object FolderArt {
         }
         fun app(i: Int, x: Float, y: Float, size: Float) {
             val bmp = look.sprites.getOrNull(i) ?: return
-            dst.set(r.left + x * u, r.top + y * u, r.left + (x + size) * u, r.top + (y + size) * u)
-            c.drawBitmap(bmp, null, dst, sprite)
+            // On whole screen pixels, in the icon look you've picked.
+            val side = Math.round(size * u)
+            val l = r.left + Math.round(x * u)
+            val t = r.top + Math.round(y * u)
+            dst.set(l.toFloat(), t.toFloat(), (l + side).toFloat(), (t + side).toFloat())
+            c.drawBitmap(Crisp.at(IconStyles.styled(bmp), side), null, dst, sprite)
         }
         val outline = Pixel.SHADOW
         when (look.style) {
             "cover" -> {
                 val bmp = look.cover ?: look.sprites.firstOrNull() ?: return true
                 dst.set(r)
-                c.drawBitmap(bmp, null, dst, sprite)
+                c.drawBitmap(Crisp.at(IconStyles.styled(bmp), r.width()), null, dst, sprite)
                 // A little folder tab on the corner says "there's more inside".
                 rect(22f, 24f, 31f, 31f, outline)
                 rect(23f, 25f, 30f, 30f, look.tint ?: Pixel.MUTED)
                 rect(24f, 26f, 29f, 27f, Pixel.PANEL)
                 rect(24f, 28f, 29f, 29f, Pixel.PANEL)
+            }
+            PAIR -> {
+                // Two little screens side by side, an app on each: what tapping it does.
+                val edge = look.tint ?: Pixel.MUTED
+                for (left in listOf(0f, 16.5f)) {
+                    rect(left, 4f, left + 15.5f, 28f, outline)
+                    rect(left + 0.5f, 4.5f, left + 15f, 27.5f, edge)
+                    rect(left + 1.5f, 5.5f, left + 14f, 26.5f, blend(Pixel.PANEL, edge, 0.12f))
+                    rect(left + 5f, 24f, left + 10.5f, 25f, edge)
+                }
+                app(0, 1.75f, 8f, 12f)
+                app(1, 18.25f, 8f, 12f)
             }
             "chest" -> {
                 val wood = look.tint ?: 0xFF9A5A2C.toInt()

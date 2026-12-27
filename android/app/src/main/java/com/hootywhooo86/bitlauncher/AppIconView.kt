@@ -63,7 +63,7 @@ class AppIconView(context: Context) : View(context) {
             val r = iconRect()
             pivotX = r.exactCenterX()
             pivotY = r.bottom.toFloat()
-            val up = -r.width() / IconCache.SIZE * 3f // three sprite-pixels
+            val up = -r.width() / grid * 3f // three sprite-pixels
             animate().translationY(up).rotation(-4f).setDuration(140).setInterpolator(Ease.move).withEndAction {
                 animate().translationY(0f).rotation(0f).setDuration(260)
                     .setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
@@ -79,8 +79,9 @@ class AppIconView(context: Context) : View(context) {
 
     private fun updateWiggle() {
         removeCallbacks(hop)
+        if (wiggle == 0 || !isAttachedToWindow || windowVisibility != VISIBLE || !Pixel.motion(context)) return
         val saving = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-        if (wiggle > 0 && !saving && isAttachedToWindow && windowVisibility == VISIBLE && Pixel.motion(context)) scheduleHop()
+        if (!saving) scheduleHop()
     }
 
     override fun onAttachedToWindow() {
@@ -180,15 +181,18 @@ class AppIconView(context: Context) : View(context) {
         isHapticFeedbackEnabled = true
     }
 
-    /** Icon edge in pixels: a whole multiple of the 32px sprite so every pixel is the same size. */
+    /** Art pixels across an icon, for badges and shadows. Ultra sprites are finer, but their badges aren't. */
+    private val grid get() = minOf(IconCache.SIZE, 64).toFloat()
+
+    /** Icon edge in pixels: a whole multiple of the sprite whenever that's close to the size you chose. */
     fun iconPx(): Int {
         val want = Pixel.dp(context, iconSizeDp.toFloat())
         val labelSpace = if (showLabel) textPaint.textSize * 2f else 0f
         val room = minOf(width.toFloat(), height - labelSpace).takeIf { it > 0 } ?: want
         val target = minOf(want, room * 0.92f)
-        // Chunky sprites scale by whole numbers so every pixel is the same size; fine ones are
-        // small enough that filling the space reads better.
-        if (IconCache.SIZE > 32) return target.toInt().coerceAtLeast(IconCache.SIZE / 2)
+        // Chunky sprites only scale by whole numbers. Finer ones do when that's near what was
+        // asked; in between, Crisp keeps their pixels even.
+        if (IconCache.SIZE > 32) return Crisp.size(target.toInt().coerceAtLeast(32), room.toInt(), IconCache.SIZE)
         val scale = max(1, (target / IconCache.SIZE).toInt())
         return scale * IconCache.SIZE
     }
@@ -223,14 +227,17 @@ class AppIconView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val r = iconRect()
+        drawFace(canvas, r)
+        drawExtras(canvas, r)
+    }
+
+    /** The icon itself, without its badges and label: on the page, or under a finger dragging it. */
+    private fun drawFace(canvas: Canvas, r: Rect) {
         dst.set(r)
         val folderApps = folderSprites
         if (folderApps != null && folderStyle != "grid") {
             val look = FolderArt.Look(folderStyle, folderApps, folderCover, folderTint, channel, lid)
-            if (FolderArt.draw(canvas, r, look)) {
-                drawExtras(canvas, r)
-                return
-            }
+            if (FolderArt.draw(canvas, r, look)) return
         }
         if (folderApps != null) {
             val tint = folderTint
@@ -238,23 +245,23 @@ class AppIconView(context: Context) : View(context) {
             folder.border = tint ?: Pixel.MUTED
             folder.setBounds(r)
             folder.draw(canvas)
-            // 2x2 mini sprites, each a whole number of pixels.
+            // 2x2 mini sprites: whole multiples when chunky, otherwise as big as the frame allows.
             val inner = r.width() - 6 * px.toInt()
-            val cell = max(IconCache.SIZE / 2, (inner / 2 / (IconCache.SIZE / 2)) * (IconCache.SIZE / 2))
+            val cell = if (IconCache.SIZE == 32) max(16, (inner / 2 / 16) * 16) else ((r.width() - r.width() / 4) / 2).coerceAtLeast(1)
             val gap = (r.width() - cell * 2) / 3
             folderApps.take(4).forEachIndexed { i, bmp ->
                 val l = r.left + gap + (i % 2) * (cell + gap)
                 val t = r.top + gap + (i / 2) * (cell + gap)
                 dst.set(l.toFloat(), t.toFloat(), (l + cell).toFloat(), (t + cell).toFloat())
-                if (bmp != null) canvas.drawBitmap(bmp, null, dst, spritePaint) else canvas.drawRect(dst, placeholderPaint)
+                if (bmp != null) canvas.drawBitmap(Crisp.at(IconStyles.styled(bmp), cell), null, dst, spritePaint) else canvas.drawRect(dst, placeholderPaint)
             }
         } else {
-            val bmp = sprite?.let(IconStyles::styled)
+            val bmp = sprite?.let { Crisp.at(IconStyles.styled(it), r.width()) }
             if (bmp != null) {
                 src.set(0, 0, bmp.width, bmp.height)
                 if (lifted) {
                     // The sprite's own silhouette, three sprite-pixels down and right.
-                    val off = r.width() / IconCache.SIZE * 3f
+                    val off = r.width() / grid * 3f
                     dst.offset(off, off)
                     canvas.drawBitmap(bmp, src, dst, liftPaint)
                     dst.offset(-off, -off)
@@ -266,7 +273,6 @@ class AppIconView(context: Context) : View(context) {
                 canvas.drawRect(dst.left + inset, dst.top + inset, dst.right - inset, dst.bottom - inset, placeholderPaint)
             }
         }
-        drawExtras(canvas, r)
     }
 
     /** The notification dot and the label: the same for apps and folders. */
@@ -278,7 +284,7 @@ class AppIconView(context: Context) : View(context) {
     private fun drawExtras(canvas: Canvas, r: Rect) {
         if (isNew) {
             // "NEW" on a little accent tab across the top-left corner.
-            val p = r.width() / IconCache.SIZE.toFloat()
+            val p = r.width() / grid
             countPaint.textSize = p * 6
             val w = countPaint.measureText("NEW") + p * 3
             val h = p * 8
@@ -293,7 +299,7 @@ class AppIconView(context: Context) : View(context) {
         }
         if (showCount && folderCount > 0) {
             // A little numbered tag on the bottom-left corner.
-            val p = r.width() / IconCache.SIZE.toFloat()
+            val p = r.width() / grid
             val text = if (folderCount > 99) "99" else folderCount.toString()
             countPaint.textSize = p * 6
             val w = countPaint.measureText(text) + p * 3
@@ -325,7 +331,7 @@ class AppIconView(context: Context) : View(context) {
             canvas.drawText(text, right - w + (w - tw) / 2f, top + h - o * 2.6f, countPaint)
         } else if (hasDot) {
             // A 3x3 sprite-pixel square on the top-right corner, outlined so it reads on any icon.
-            val p = r.width() / IconCache.SIZE.toFloat() * (IconCache.SIZE / 32)
+            val p = r.width() / 32f
             val size = p * 5
             val right = r.right.toFloat()
             val top = r.top.toFloat()
@@ -335,12 +341,43 @@ class AppIconView(context: Context) : View(context) {
             canvas.drawRect(right - size + p, top + p, right - p, top + size - p, dotPaint)
         }
         if (showLabel && label.isNotEmpty()) {
-            val text = fit(label, width - 4 * px)
-            val x = (width - textPaint.measureText(text)) / 2
+            fitLabel()
+            val text = fitted
+            val x = (width - fittedWidth) / 2
             val y = r.bottom + textPaint.textSize * 1.35f
             canvas.drawText(text, x + px, y + px, shadowPaint)
             canvas.drawText(text, x, y, textPaint)
         }
+    }
+
+    // The label as it fits, measured once per name and width rather than on every frame.
+    private var fittedFor: String? = null
+    private var fittedRoom = -1
+    private var fitted = ""
+    private var fittedWidth = 0f
+
+    private fun fitLabel() {
+        if (label == fittedFor && width == fittedRoom) return
+        fittedFor = label
+        fittedRoom = width
+        fitted = fit(label, width - 4 * px)
+        fittedWidth = textPaint.measureText(fitted)
+    }
+
+    /** What a screen reader says for this icon. */
+    fun spoken(): String = buildList {
+        add(label.ifEmpty { "Icon" })
+        if (folderSprites != null) add(if (folderStyle == "pair") "app pair" else if (folderCount == 1) "folder, 1 app" else "folder, $folderCount apps")
+        if (isNew) add("new")
+        if (hasDot) add(if (dotCount > 1) "$dotCount notifications" else if (dotCount == 1) "1 notification" else "has notifications")
+    }.joinToString(", ")
+
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.Button"
+        info.contentDescription = spoken()
+        info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+            android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "Show options"))
     }
 
     private fun fit(text: String, room: Float): String {
@@ -415,13 +452,7 @@ class AppIconView(context: Context) : View(context) {
         override fun onDrawShadow(canvas: Canvas) {
             val s = iconPx()
             val r = Rect(0, 0, s, s)
-            val folderApps = folderSprites
-            if (folderApps != null) {
-                folder.setBounds(r)
-                folder.draw(canvas)
-            } else {
-                sprite?.let { canvas.drawBitmap(IconStyles.styled(it), null, r, spritePaint) }
-            }
+            drawFace(canvas, r)
         }
     }
 }

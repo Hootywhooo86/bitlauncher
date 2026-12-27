@@ -26,7 +26,9 @@ import kotlin.math.abs
 
 /** Lowercase, accents stripped, so "cafe" finds "Café". */
 fun searchable(s: String): String =
-    Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+    Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
+
+private val MARKS = Regex("\\p{M}+")
 
 /**
  * The app drawer: every app A–Z with a search box on top. Typing filters instantly; the
@@ -44,6 +46,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
 
     /** Each app's category, for the side list on a big screen (see [AppCategories]). */
     var categoryOf: ((AppEntry) -> String)? = null
+
+    /** How often each app is opened from here: equals in a search go most used first. */
+    var openedCount: ((AppEntry) -> Int)? = null
 
     /** Whether an app counts as new (installed lately, not opened yet). */
     var isNew: ((AppEntry) -> Boolean)? = null
@@ -83,6 +88,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
 
     val search: EditText
     private val grid: GridView
+    private val strip = LetterStrip(context)
+    /** The letter you're on, big, while sliding down the strip. */
+    private val bubble: TextView
     private val answers: LinearLayout
     private val recentBox: LinearLayout
     private val recentRow: LinearLayout
@@ -152,9 +160,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
             setOnEditorActionListener { _, action, event ->
                 val go = action == EditorInfo.IME_ACTION_GO || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (go) {
-                    // An app whose name starts with what you typed opens; anything else searches.
-                    val typed = searchable(search.text.toString().trim())
-                    val app = shown.firstOrNull()?.takeIf { typed.isNotEmpty() && searchable(it.label).startsWith(typed) }
+                    // An app you clearly meant opens; anything else searches.
+                    val typed = search.text.toString()
+                    val app = shown.firstOrNull()?.takeIf { typed.isNotBlank() && AppSearch.sure(it, typed) }
                     if (app != null) onOpenFirst?.invoke(app) else (firstAnswer?.action?.invoke() ?: shown.firstOrNull()?.let { onOpenFirst?.invoke(it) })
                 }
                 go
@@ -202,9 +210,24 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
         }
-        column.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        val list = LinearLayout(context)
+        list.addView(grid, LinearLayout.LayoutParams(0, -1, 1f))
+        list.addView(strip, LinearLayout.LayoutParams(Pixel.dpi(context, STRIP_DP), -1))
+        column.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         outer.addView(column, LinearLayout.LayoutParams(0, -1, 1f))
         addView(outer)
+        bubble = Pixel.label(context, "", 34f, Pixel.INK).apply {
+            gravity = Gravity.CENTER
+            visibility = GONE
+        }
+        addView(bubble, LayoutParams(Pixel.dpi(context, 76), Pixel.dpi(context, 76), Gravity.CENTER))
+        strip.onLetter = { l ->
+            bubble.visibility = if (l == null) GONE else VISIBLE
+            if (l != null) {
+                bubble.text = l.toString()
+                jumpTo(l)
+            }
+        }
         empty = Pixel.label(context, "NO APPS MATCH", 11f, Pixel.MUTED).apply { gravity = Gravity.CENTER; visibility = GONE }
         addView(empty, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -212,7 +235,9 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     fun setAccent(accent: Int) {
         this.accent = accent
         search.background = PanelDrawable(context, Pixel.PANEL, accent)
-        if (twoPane) showSide()
+        strip.accent = accent
+        bubble.background = PanelDrawable(context, Pixel.PANEL, accent)
+        if (twoPane && visibility == VISIBLE) showSide()
     }
 
     /** The categories that have apps in them, with how many, ALL first. */
@@ -257,11 +282,27 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
 
     fun setBottomInset(px: Int) {
         grid.setPadding(0, 0, 0, px)
+        strip.setPadding(0, 0, 0, px + Pixel.dpi(context, 8))
     }
+
+    /** Bring the first app under [letter] to the top. */
+    fun jumpTo(letter: Char) {
+        val i = shown.indexOfFirst { it.index.letter == letter }
+        if (i >= 0) grid.setSelection(i)
+    }
+
+    /** The letters on the strip now (none while searching, or when everything fits anyway). */
+    fun stripLetters(): List<Char> = if (strip.visibility == VISIBLE) strip.letters else emptyList()
 
     fun setApps(apps: List<AppEntry>) {
         all = apps
         filter()
+    }
+
+    /** Start fresh with [apps]: opening the drawer. */
+    fun open(apps: List<AppEntry>) {
+        all = apps
+        reset()
     }
 
     fun refresh() = adapter.notifyDataSetChanged()
@@ -281,10 +322,11 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
         }
         if (twoPane) showSide()
         shown = if (q.isEmpty()) base else {
-            val matches = all.filter { searchable(it.label).contains(q) }
-            // Names that start with what you typed come first.
-            matches.sortedBy { if (searchable(it.label).startsWith(q)) 0 else 1 }
+            AppSearch.find(all, raw) { openedCount?.invoke(it) ?: 0 }
         }
+        val letters = if (q.isEmpty() && shown.size >= STRIP_FROM) shown.map { it.index.letter }.distinct() else emptyList()
+        strip.visibility = if (letters.size > 1) VISIBLE else GONE
+        strip.letters = letters
         showAnswers(if (raw.isEmpty()) emptyList() else answersFor?.invoke(raw, shown.size).orEmpty())
         showRecent(if (raw.isEmpty() && category == AppCategories.ALL) recentFor?.invoke().orEmpty() else emptyList())
         empty.visibility = if (shown.isEmpty() && all.isNotEmpty() && firstAnswer == null) VISIBLE else GONE
@@ -336,7 +378,7 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
     fun reset() {
         category = AppCategories.ALL
         banner = null
-        search.setText("")
+        if (search.length() > 0) search.setText("") else filter() // clearing the box filters by itself
         grid.setSelection(0)
         hideKeyboard()
     }
@@ -388,6 +430,10 @@ class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> 
         return true
     }
 }
+
+/** Width of the A-Z strip, and how many apps make it worth having. */
+const val STRIP_DP = 24
+const val STRIP_FROM = 24
 
 /** Width of the drawer's category list on a big screen. */
 const val SIDE_DP = 168

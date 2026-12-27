@@ -30,6 +30,9 @@ import kotlin.random.Random
  */
 class SceneView(context: Context) : View(context) {
     companion object {
+        /** One for every scene ever shown: a theme change makes a new screen, not another thread. */
+        private val WORKER = Executors.newSingleThreadExecutor()
+
         /** (key, name). "none" uses the phone's own wallpaper. */
         val SCENES = listOf("none" to "Phone wallpaper", "prairie" to "Prairie", "railway" to "Railway", "rockies" to "Rockies", "city" to "Night City", "desert" to "Desert")
 
@@ -91,7 +94,7 @@ class SceneView(context: Context) : View(context) {
 
     private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     private val particlePaint = Paint()
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker get() = WORKER
     private val main = Handler(Looper.getMainLooper())
 
     private var block = 4
@@ -206,7 +209,13 @@ class SceneView(context: Context) : View(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        main.postDelayed(tick, 60_000)
+        tickWhileSeen()
+    }
+
+    /** The scene only keeps time while it's on screen; coming home catches it up. */
+    private fun tickWhileSeen() {
+        main.removeCallbacks(tick)
+        if (isAttachedToWindow && windowVisibility == VISIBLE) main.postDelayed(tick, 60_000)
     }
 
     override fun onDetachedFromWindow() {
@@ -218,6 +227,7 @@ class SceneView(context: Context) : View(context) {
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        tickWhileSeen()
         if (visibility == VISIBLE) {
             if (timeBucket() != bucket) regenerate()
             fx.season = Seasons.now()

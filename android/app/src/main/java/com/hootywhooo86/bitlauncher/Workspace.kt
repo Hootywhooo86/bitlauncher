@@ -20,6 +20,9 @@ class CellLayout(context: Context, var cols: Int, var rows: Int) : ViewGroup(con
     private val highlight = Paint().apply { style = Paint.Style.STROKE }
     private var hint: Rect? = null
 
+    /** What's on this page and how it looked when it was made: the same again means it can stay. */
+    var made = ""
+
     init {
         setWillNotDraw(false)
         clipChildren = false

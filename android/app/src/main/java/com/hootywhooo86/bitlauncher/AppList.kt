@@ -14,7 +14,10 @@ import java.io.File
 import java.text.Collator
 import java.util.concurrent.Executors
 
-class AppEntry(val key: AppKey, val label: String, val installedAt: Long = 0L)
+class AppEntry(val key: AppKey, val label: String, val installedAt: Long = 0L) {
+    /** The name as search sees it, worked out once. */
+    val index by lazy(LazyThreadSafetyMode.PUBLICATION) { AppSearch.Index(label) }
+}
 
 /**
  * Every launchable app on the phone, across the personal and work profiles. Labels are cached on
@@ -34,6 +37,10 @@ class AppList(private val context: Context, val icons: IconCache, private val on
 
     /** True once the real list has loaded (not just the cached labels). */
     var loaded = false
+        private set
+
+    /** Goes up whenever something you'd see changed: a name, an icon, an app come or gone. */
+    var revision = 0
         private set
 
     /** Called with the ids of apps that were removed from the phone. */
@@ -78,7 +85,17 @@ class AppList(private val context: Context, val icons: IconCache, private val on
     }
 
     /** Re-read everything: after the icon pack or a name changes. */
-    fun reload() = load()
+    fun reload() {
+        revision++
+        load()
+    }
+
+    /** Get every icon ready in the current look, so scrolling the drawer doesn't have to. */
+    fun warm() {
+        if (worker.isShutdown || IconCache.SIZE > 64) return // ultra sprites are made as they're needed: all at once is a lot of memory
+        val list = apps
+        worker.execute { list.forEach { e -> icons.get(e.key)?.let(IconStyles::styled) } }
+    }
 
     private fun load() {
         worker.execute {
@@ -111,8 +128,9 @@ class AppList(private val context: Context, val icons: IconCache, private val on
                 }
                 if (made) any = true
             }
-            if (any) main.post(onChanged)
+            if (any) main.post { revision++; onChanged() }
             writeLabelCache(entries)
+            main.post { warm() }
         }
     }
 
@@ -124,6 +142,10 @@ class AppList(private val context: Context, val icons: IconCache, private val on
 
     private fun publish(entries: List<AppEntry>) {
         val before = byId.keys
+        val same = apps.size == entries.size && apps.indices.all { i ->
+            apps[i].key == entries[i].key && apps[i].label == entries[i].label && apps[i].installedAt == entries[i].installedAt
+        }
+        if (!same) revision++
         apps = entries
         byId = entries.associateBy { it.key.id() }
         if (loaded) {
@@ -141,7 +163,7 @@ class AppList(private val context: Context, val icons: IconCache, private val on
             val a = o.getJSONArray("apps")
             val list = (0 until a.length()).map { i ->
                 val e = a.getJSONObject(i)
-                AppEntry(AppKey.fromJson(e), e.getString("label"))
+                AppEntry(AppKey.fromJson(e), e.getString("label"), e.optLong("at"))
             }
             apps = list
             byId = list.associateBy { it.key.id() }
@@ -152,7 +174,7 @@ class AppList(private val context: Context, val icons: IconCache, private val on
 
     private fun writeLabelCache(entries: List<AppEntry>) {
         val a = org.json.JSONArray()
-        entries.forEach { a.put(it.key.toJson().put("label", it.label)) }
+        entries.forEach { a.put(it.key.toJson().put("label", it.label).put("at", it.installedAt)) }
         val tmp = File(labelFile.path + ".tmp")
         tmp.writeText(JSONObject().put("apps", a).toString())
         tmp.renameTo(labelFile)
