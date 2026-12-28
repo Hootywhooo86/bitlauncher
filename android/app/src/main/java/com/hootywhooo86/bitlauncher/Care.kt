@@ -95,8 +95,13 @@ object CrashNotes {
     /** Listen for crashes from now on, then let Android handle them as usual. */
     fun install(c: Context) {
         val app = c.applicationContext ?: c
-        val next = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+        // Started twice in one process: take the old one's place rather than stacking on it.
+        val now = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler(Catcher(app, if (now is Catcher) now.next else now))
+    }
+
+    private class Catcher(private val app: Context, val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(thread: Thread, e: Throwable) {
             try {
                 write(app, "Crash on ${thread.name}", e.stackTraceToString())
             } catch (again: Throwable) {

@@ -341,6 +341,7 @@ class Release50Test {
             var passedOn: Throwable? = null
             Thread.setDefaultUncaughtExceptionHandler { _, e -> passedOn = e }
             CrashNotes.install(ctx)
+            CrashNotes.install(ctx) // twice still means one note
             val boom = IllegalStateException("boom")
             Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), boom)
             assertEquals("Android still hears about it", boom, passedOn)

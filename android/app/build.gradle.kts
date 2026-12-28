@@ -48,6 +48,8 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // The word lists and full-screen drawings need more than Gradle's 512 MB.
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 }
 
