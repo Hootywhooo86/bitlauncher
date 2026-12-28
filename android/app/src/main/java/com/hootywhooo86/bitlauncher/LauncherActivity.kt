@@ -142,6 +142,10 @@ class LauncherActivity : Activity() {
         }
         rebuild()
         apps.start()
+        Thread {
+            CrashNotes.collectFromAndroid(this)
+            root.post { if (Popups.homeShowing) showNotice() }
+        }.start()
         Trophies.onUnlock = { t -> root.post { if (Popups.homeShowing) showTrophy(t) } }
     }
 
@@ -202,6 +206,8 @@ class LauncherActivity : Activity() {
         updateFun()
         root.removeCallbacks(attractCheck)
         root.postDelayed(attractCheck, 15_000)
+        Updates.check(this) { if (Popups.homeShowing) showNotice() }
+        root.post { showNotice() } // once the dock has its height
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -292,6 +298,12 @@ class LauncherActivity : Activity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         menu.dismiss()
+        if (themeSignature() != appliedTheme) {
+            // Day turned to night (or back) and the theme follows it: start fresh in the new colours.
+            Pixel.load(this)
+            recreate()
+            return
+        }
         followScreen()
         positionChrome()
         rebuild()
@@ -317,13 +329,14 @@ class LauncherActivity : Activity() {
         super.onNewIntent(intent)
         val alreadyHome = hasWindowFocus()
         val closedSomething = closeOverlays()
+        stopPicking()
         if (alreadyHome && !closedSomething) workspace.snapTo(0)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // Back on the home screen closes things, and never leaves.
-        closeOverlays()
+        if (!closeOverlays()) stopPicking()
     }
 
     private fun closeOverlays(): Boolean {
@@ -423,7 +436,8 @@ class LauncherActivity : Activity() {
             }
         }
         header.addView(clock, android.widget.LinearLayout.LayoutParams(0, -2))
-        dateLabel = Pixel.label(this, "", 10f, Pixel.INK).apply {
+        clock.digitColor = Pixel.WALL_INK
+        dateLabel = Pixel.label(this, "", 10f, Pixel.WALL_INK).apply {
             gravity = Gravity.CENTER
             setShadowLayer(0.01f, Pixel.dp(context, 1f), Pixel.dp(context, 1f), Pixel.SHADOW)
             setPadding(0, Pixel.dpi(context, 6), 0, 0)
@@ -431,7 +445,7 @@ class LauncherActivity : Activity() {
         header.addView(dateLabel, android.widget.LinearLayout.LayoutParams(-1, -2))
         root.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
-        emptyHint = Pixel.label(this, "SWIPE UP FOR ALL APPS\n\nHOLD AN APP TO PLACE IT HERE", 11f, Pixel.INK).apply {
+        emptyHint = Pixel.label(this, "SWIPE UP FOR ALL APPS\n\nHOLD AN APP TO PLACE IT HERE", 11f, Pixel.WALL_INK).apply {
             gravity = Gravity.CENTER
             setShadowLayer(0.01f, Pixel.dp(context, 1f), Pixel.dp(context, 1f), Pixel.SHADOW)
             visibility = View.GONE
@@ -466,6 +480,9 @@ class LauncherActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(removeBar, FrameLayout.LayoutParams(-1, Pixel.dpi(this, 56), Gravity.TOP))
+
+        homeBar = HomeBar(this)
+        root.addView(homeBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         drawer = DrawerView(this) { view, entry -> bindIcon(view, entry.key, Source.DRAWER) }
         drawer.visibility = View.GONE
@@ -655,7 +672,7 @@ class LauncherActivity : Activity() {
     }
 
     /** The theme and its colours: a custom theme's colours changing counts as a new theme. */
-    private fun themeSignature(): String = Pixel.themeFor(prefs, prefs.theme).let { "${it.key}|${it.bg}|${it.panel}|${it.ink}|${it.muted}|${prefs.pixelDetail}" }
+    private fun themeSignature(): String = Pixel.themeFor(prefs, Pixel.themeKey(this, prefs)).let { "${it.key}|${it.bg}|${it.panel}|${it.ink}|${it.muted}|${prefs.pixelDetail}" }
 
     /** The app opened most recently from home, for the "app you used last" animation. */
     private var lastUsed: AppKey? = null
@@ -769,6 +786,7 @@ class LauncherActivity : Activity() {
         folderView.setAccent(accent)
         emptyHint.visibility = if (layout.pages.all { it.isEmpty() }) View.VISIBLE else View.GONE
         refreshDots()
+        showPicks()
     }
 
     private fun updateDate() {
@@ -778,7 +796,7 @@ class LauncherActivity : Activity() {
 
     /** Dots on every icon (and folder) whose app has something new. Only redraws what changed. */
     private fun refreshDots() {
-        val counts = if (prefs.dots) NotificationHub.dotCounts() else emptyMap()
+        val counts = if (prefs.dots) NotificationHub.dotCounts() - prefs.dotsMuted else emptyMap()
         val numbers = prefs.dotNumbers
         fun countFor(tag: Any?): Int = when (tag) {
             is AppKey -> counts["${tag.pkg}/${tag.user}"] ?: 0
@@ -897,12 +915,13 @@ class LauncherActivity : Activity() {
         }
         view.iconSizeDp = prefs.iconDp()
         view.accent = prefs.accent
-        view.setOnClickListener { launch(key, view) }
+        view.onWall = source == Source.HOME || source == Source.DOCK
+        view.setOnClickListener { if (!pickTap(source, item)) launch(key, view) }
         view.setOnLongClickListener {
-            showAppMenu(view, key, source, item, folder, dockIndex)
+            if (picks == null) showAppMenu(view, key, source, item, folder, dockIndex)
             true
         }
-        view.onDragOut = { startDrag(it, DragInfo(source, key, item, folder, dockIndex, it)) }
+        view.onDragOut = { if (picks == null) startDrag(it, DragInfo(source, key, item, folder, dockIndex, it)) }
         view.invalidate()
     }
 
@@ -919,12 +938,14 @@ class LauncherActivity : Activity() {
         view.label = folder.name
         view.showLabel = prefs.labels && pageIndex !in layout.unlabelledPages
         view.iconSizeDp = prefs.iconDp()
-        view.setOnClickListener { if (folder.isPair) launchPair(folder.apps[0], folder.apps[1]) else view.playOpen { openFolder(folder) } }
+        view.accent = prefs.accent
+        view.onWall = true
+        view.setOnClickListener { if (pickTap(source, folder)) Unit else if (folder.isPair) launchPair(folder.apps[0], folder.apps[1]) else view.playOpen { openFolder(folder) } }
         view.setOnLongClickListener {
-            showFolderMenu(view, folder)
+            if (picks == null) showFolderMenu(view, folder)
             true
         }
-        view.onDragOut = { startDrag(it, DragInfo(source, item = folder, dockIndex = dockIndex, view = it)) }
+        view.onDragOut = { if (picks == null) startDrag(it, DragInfo(source, item = folder, dockIndex = dockIndex, view = it)) }
     }
 
     private fun showFolderMenu(view: AppIconView, folder: FolderItem) {
@@ -1386,6 +1407,7 @@ class LauncherActivity : Activity() {
 
     // ---------------------------------------------------------------- undo
 
+    private lateinit var homeBar: HomeBar
     private lateinit var undoBar: android.widget.LinearLayout
     private lateinit var undoText: TextView
     private var undoSnapshot: String? = null
@@ -1408,6 +1430,143 @@ class LauncherActivity : Activity() {
             addView(Pixel.button(context, "UNDO", prefs.accent) { undo() })
         }
         root.addView(undoBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+    }
+
+    // ---------------------------------------------------------------- picking several icons
+
+    /** The icons and folders ticked so far, or null when not picking. */
+    private var picks: LinkedHashSet<Item>? = null
+
+    private fun startPicking(first: Item?) {
+        if (locked()) return
+        dismissUndo()
+        picks = LinkedHashSet(listOfNotNull(first))
+        showPicks()
+    }
+
+    private fun stopPicking() {
+        if (picks == null) return
+        picks = null
+        homeBar.hide()
+        showPicks()
+        showNotice()
+    }
+
+    /** True if the tap was for ticking an icon rather than opening it. */
+    private fun pickTap(source: Source, item: Item?): Boolean {
+        val p = picks ?: return false
+        if (source != Source.HOME || item == null) {
+            Pixel.say(this, "Pick icons on your pages. Tap DONE to go back to opening apps.")
+            return true
+        }
+        if (!p.remove(item)) p.add(item)
+        Haptics.press(workspace)
+        showPicks()
+        return true
+    }
+
+    private fun showPicks() {
+        val p = picks
+        if (p != null) p.retainAll(layout.pages.flatten().toSet()) // the layout may have changed underneath
+        for (i in 0 until workspace.pageCount) {
+            val page = workspace.page(i) ?: continue
+            val items = layout.pages.getOrNull(i) ?: emptyList<Item>()
+            for (j in 0 until page.childCount) {
+                val v = page.getChildAt(j) as? AppIconView ?: continue
+                val at = v.layoutParams as? CellParams ?: continue
+                v.picked = if (p == null) null else items.firstOrNull { it.x == at.x && it.y == at.y } in p
+            }
+        }
+        if (p == null) return
+        val text = when (p.size) {
+            0 -> "Tap the icons you want"
+            1 -> "1 picked. Tap more, or swipe to another page"
+            else -> "${p.size} picked. Swipe to a page to move them there"
+        }
+        homeBar.show("pick", text, barBottom(), prefs.accent, listOf(
+            "MOVE HERE" to { movePicks() },
+            "FOLDER" to { folderPicks() },
+            "REMOVE" to { removePicks() },
+            "DONE" to { stopPicking() },
+        ))
+    }
+
+    /** The picked items in reading order, or null (having said so) if there are fewer than [least]. */
+    private fun picked(least: Int): List<Item>? {
+        val p = picks ?: return null
+        if (p.size < least) {
+            Pixel.say(this, if (least == 1) "Tap an icon to pick it first." else "Pick at least two for a folder.")
+            return null
+        }
+        return layout.pages.flatMap { page -> page.filter { it in p }.sortedWith(compareBy({ it.y }, { it.x })) }
+    }
+
+    private fun movePicks() {
+        val items = picked(1) ?: return
+        val page = workspace.currentPage
+        val where = mutableSetOf<Int>()
+        stopPicking()
+        removing(if (items.size == 1) "1 moved" else "${items.size} moved") {
+            while (layout.pages.size <= page) layout.pages.add(mutableListOf())
+            items.forEach { layout.remove(it) }
+            items.forEach { where += layout.placeAnywhere(it, page) }
+        }
+        if (where.any { it != page }) Pixel.say(this, "That page filled up, so the rest went on the next one.")
+    }
+
+    private fun folderPicks() {
+        val items = picked(2) ?: return
+        // Picking a folder too means "put the others in it"; it keeps its name and look.
+        val into = items.firstOrNull { it is FolderItem && !it.isPair } as? FolderItem
+        val apps = items.flatMap { if (it is FolderItem) it.apps.toList() else listOfNotNull((it as? AppItem)?.app) }.distinct()
+        if (apps.size < 2) {
+            Pixel.say(this, "Those are all the same app. Pick two different ones.")
+            return
+        }
+        stopPicking()
+        removing("${apps.size} apps in a folder") {
+            if (into != null) {
+                items.forEach { if (it !== into) layout.remove(it) }
+                into.apps.addAll(apps.filter { it !in into.apps })
+            } else {
+                val first = items.first()
+                val page = layout.pages.first { first in it }
+                items.forEach { layout.remove(it) }
+                page.add(FolderItem(folderNameFor(apps), apps.toMutableList(), first.x, first.y))
+            }
+        }
+    }
+
+    private fun removePicks() {
+        val items = picked(1) ?: return
+        stopPicking()
+        removing(if (items.size == 1) "1 removed" else "${items.size} removed") { items.forEach { layout.remove(it) } }
+    }
+
+    // ---------------------------------------------------------------- news: an update, a crash note
+
+    private fun barBottom() = insetBottom + Pixel.dpi(this, 16) + dock.height + if (prefs.homeSearchBar) homeSearch.height else 0
+
+    /** One card at a time, and only on a quiet home screen. A crash note first, then a new version. */
+    private fun showNotice() {
+        if (picks != null || isFinishing) return
+        val version = Updates.toMention(this)
+        when {
+            CrashNotes.unseen(this) -> homeBar.show("crash", "bitlauncher stopped working earlier. What happened is saved on this phone.", barBottom(), prefs.accent, listOf(
+                "SEE NOTE" to {
+                    CrashNotes.seen(this)
+                    homeBar.hide()
+                    startActivity(Intent(this, SettingsActivity::class.java)
+                        .putExtra(SettingsActivity.EXTRA_PAGE, "ACCOUNT & BACKUP").putExtra(SettingsActivity.EXTRA_SECTION, "CRASH NOTES"))
+                },
+                "NOT NOW" to { CrashNotes.seen(this); homeBar.hide(); showNotice() },
+            ))
+            version != null && prefs.updateCheck -> homeBar.show("update $version", "bitlauncher $version is out. You have ${Updates.installed(this)}.", barBottom(), prefs.accent, listOf(
+                "GET IT" to { Updates.later(this); homeBar.hide(); Updates.open(this) },
+                "LATER" to { Updates.later(this); homeBar.hide() },
+            ))
+            else -> homeBar.hide()
+        }
     }
 
     /** Make a removal undoable for five seconds. */
@@ -1465,6 +1624,7 @@ class LauncherActivity : Activity() {
         layout = HomeLayout.fromJson(org.json.JSONObject(snap))
         layout.resize(prefs.grid)
         save()
+        stopPicking()
         rebuild()
         dismissUndo()
     }
@@ -1546,6 +1706,8 @@ class LauncherActivity : Activity() {
         today.alpha = 0.4f + 0.6f * p
         for (v in listOf(workspace, dock, dots, header)) v.alpha = 1f - 0.5f * p
         homeSearch.alpha = 1f - p
+        homeBar.alpha = 1f - p
+        Pixel.barIcons(window, p > 0.5f)
         homeSearch.visibility = if (p > 0.98f || !prefs.homeSearchBar) View.GONE else View.VISIBLE
     }
 
@@ -1997,6 +2159,8 @@ class LauncherActivity : Activity() {
         workspace.scaleY = scale
         for (v in listOf(workspace, dock, dots, header)) v.alpha = 1f - 0.6f * p
         homeSearch.alpha = 1f - p
+        homeBar.alpha = 1f - p
+        Pixel.barIcons(window, p > 0.5f)
     }
 
     private fun drawerProgress() = drawer.alpha
@@ -2113,7 +2277,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun refreshFolderDots(folder: FolderItem) {
-        val with = if (prefs.dots) NotificationHub.appsWithDots() else emptySet()
+        val with = if (prefs.dots) NotificationHub.appsWithDots() - prefs.dotsMuted else emptySet()
         folderView.icons().forEach { v -> (v.tagItem as? AppKey)?.let { v.hasDot = "${it.pkg}/${it.user}" in with } }
     }
 
@@ -2186,6 +2350,7 @@ class LauncherActivity : Activity() {
         menu.show(workspace, listOf(
             PixelMenu.Entry("Widgets") { showWidgetPicker() },
             PixelMenu.Entry("Pages") { openPages() },
+            PixelMenu.Entry("Pick several icons") { startPicking(null) },
             PixelMenu.Entry("Lock layout") {
                 prefs.layoutLocked = true
                 folderView.locked = true
@@ -2276,6 +2441,14 @@ class LauncherActivity : Activity() {
             lastPartner(key)?.let { other ->
                 entries += PixelMenu.Entry("Open with ${apps.label(other)}") { launchPair(key, other) }
             }
+        }
+        if (source == Source.HOME) entries += PixelMenu.Entry("Pick several…") { startPicking(item) }
+        val dotKey = "${key.pkg}/${key.user}"
+        if (!pinned && prefs.dots) entries += PixelMenu.Entry(if (dotKey in prefs.dotsMuted) "Show its dots" else "No dots for this app") {
+            val off = dotKey !in prefs.dotsMuted
+            prefs.dotsMuted = if (off) prefs.dotsMuted + dotKey else prefs.dotsMuted - dotKey
+            refreshDots()
+            Pixel.say(this, "${apps.label(key)} ${if (off) "won't show dots" else "shows dots again"}.")
         }
         entries += PixelMenu.Entry("Edit name & icon") { showEditMenu(view, key) }
         entries += PixelMenu.Entry("App info") {
@@ -3045,7 +3218,7 @@ class LauncherActivity : Activity() {
         attractStep = 0
         for (v in listOf(workspace, dock, dots, header, homeSearch, pet)) v.animate().alpha(0.08f).setDuration(600).start()
         if (!::attractLabel.isInitialized) {
-            attractLabel = Pixel.label(this, "PRESS ANY BUTTON", 13f, Pixel.INK).apply {
+            attractLabel = Pixel.label(this, "PRESS ANY BUTTON", 13f, Pixel.WALL_INK).apply {
                 gravity = Gravity.CENTER
                 setShadowLayer(0.01f, Pixel.dp(context, 2f), Pixel.dp(context, 2f), Pixel.SHADOW)
             }

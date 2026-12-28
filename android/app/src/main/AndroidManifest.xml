@@ -27,6 +27,11 @@
          (once you add a GIPHY key: your GIF searches go to GIPHY). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- "timer 10 min" and "alarm 7:30" in search, handed to your clock app. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Only while a clock widget is placed: it turns over on the minute. Never wakes the phone. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- A launcher has to see every app it can launch. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
@@ -104,6 +109,64 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/all_apps_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".ClockWidget"
+            android:exported="false"
+            android:label="@string/clock_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".WeatherWidget"
+            android:exported="false"
+            android:label="@string/weather_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".BatteryWidget"
+            android:exported="false"
+            android:label="@string/battery_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/battery_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".PetWidget"
+            android:exported="false"
+            android:label="@string/pet_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pet_widget" />
+        </receiver>
+
+        <!-- Redraws the widgets: their own alarm, and the time or time zone being changed. -->
+        <receiver
+            android:name=".WidgetTick"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- Invisible: asks for the PIN pad when you swipe up on the pixel lock screen. -->

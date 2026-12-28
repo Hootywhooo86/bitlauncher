@@ -108,8 +108,8 @@ object FamilyTheme {
 
     fun extras(prefs: Prefs) = android.os.Bundle().apply {
         putInt("accent", prefs.accent)
-        putString("theme", prefs.theme)
-        val t = Pixel.themeFor(prefs, prefs.theme)
+        val t = Pixel.theme // the one showing now, day or night
+        putString("theme", t.key)
         putInt("background", t.bg)
         putInt("panel", t.panel)
         putInt("ink", t.ink)

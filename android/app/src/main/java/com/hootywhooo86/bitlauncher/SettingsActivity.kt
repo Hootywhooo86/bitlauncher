@@ -48,6 +48,7 @@ class SettingsActivity : Activity() {
         @Suppress("DEPRECATION")
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         setContentView(scroll)
+        Pixel.barIcons(window)
         page = savedInstanceState?.getString("page") ?: intent.getStringExtra(EXTRA_PAGE)
         render()
         if (savedInstanceState == null) landing = intent.getStringExtra(EXTRA_SECTION)
@@ -255,7 +256,7 @@ class SettingsActivity : Activity() {
         Page("SOUNDS & HAPTICS", "Ringtones, chimes and buzzes.") { soundPage(it) },
         Page("ALL SWITCHES", "Every on and off switch, together.") { switchesPage(it) },
         Page("LOCK & NOTIFICATIONS", "Google's lock screen with your pixel scene, dots, notification access.") { notifyPage(it) },
-        Page("ACCOUNT & BACKUP", "Your 128bit account, backups and about.") { accountPage(it) },
+        Page("ACCOUNT & BACKUP", "Your 128bit account, backups, updates and crash notes.") { accountPage(it) },
     )
 
     private fun homePage(accent: Int) {
@@ -341,26 +342,51 @@ class SettingsActivity : Activity() {
         body.addView(note("Free, always."))
         row(Pixel.ACCENTS.map { color ->
             View(this).apply {
-                background = PanelDrawable(context, color, if (color == accent) Pixel.INK else Pixel.PANEL)
+                background = PanelDrawable(context, color, if (color == prefs.accentPicked) Pixel.INK else Pixel.PANEL)
                 minimumHeight = Pixel.dpi(context, 40)
                 setOnClickListener { changed { prefs.accent = color } }
             }
         })
-        val ownAccent = accent !in Pixel.ACCENTS
+        val picked = prefs.accentPicked
+        val ownAccent = picked !in Pixel.ACCENTS
         body.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, Pixel.dpi(context, 8), 0, 0)
             if (ownAccent) addView(View(context).apply {
-                background = PanelDrawable(context, accent, Pixel.INK)
+                background = PanelDrawable(context, picked, Pixel.INK)
             }, LinearLayout.LayoutParams(Pixel.dpi(context, 40), Pixel.dpi(context, 40)).apply { rightMargin = Pixel.dpi(context, 8) })
-            addView(Pixel.button(context, if (ownAccent) "YOUR COLOUR  ${Colors.hex(accent)}" else "PICK ANY COLOUR", accent) {
-                PixelColorPicker(context, "Accent colour", accent) { c -> changed { prefs.accent = c } }.show()
+            addView(Pixel.button(context, if (ownAccent) "YOUR COLOUR  ${Colors.hex(picked)}" else "PICK ANY COLOUR", accent) {
+                PixelColorPicker(context, "Accent colour", picked) { c -> changed { prefs.accent = c } }.show()
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }, LinearLayout.LayoutParams(-1, -2))
 
         section("THEME")
         body.addView(note("Recolours panels and text everywhere. All free."))
-        for (t in Pixel.THEMES) {
+        row(listOf(
+            choice("ONE THEME", !prefs.themeAuto) { restyle { prefs.themeAuto = false } },
+            choice("DAY & NIGHT", prefs.themeAuto) { restyle { prefs.themeAuto = true } },
+        ))
+        gap()
+        if (prefs.themeAuto) {
+            body.addView(note("Changes by itself when the phone goes dark. Android's Display settings can do that on a schedule or at sunset."))
+            for ((label, day) in listOf("BY DAY" to true, "BY NIGHT" to false)) {
+                body.addView(Pixel.label(this, label, 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
+                // Light ones first by day, dark ones first by night.
+                val keys = Pixel.THEMES.sortedBy { Pixel.isLight(it.bg) != day } + Pixel.custom(prefs)
+                for (pair in keys.chunked(2)) { row(pair.map { t ->
+                    val on = t.key == if (day) prefs.themeDay else prefs.themeNight
+                    Pixel.label(this, t.name.uppercase(), 9f, t.ink).apply {
+                        gravity = Gravity.CENTER
+                        val p = Pixel.dpi(context, 12)
+                        setPadding(p / 2, p, p / 2, p)
+                        background = PanelDrawable(context, t.bg, if (on) accent else Pixel.MUTED)
+                        if (on) { text = "> $text"; contentDescription = "${t.name}, chosen" }
+                        isClickable = true
+                        setOnClickListener { restyle { if (day) prefs.themeDay = t.key else prefs.themeNight = t.key } }
+                    }
+                }); gap() }
+            }
+        } else for (t in Pixel.THEMES) {
             body.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 background = PanelDrawable(context, t.panel, if (prefs.theme == t.key) accent else t.muted)
@@ -369,10 +395,7 @@ class SettingsActivity : Activity() {
                 isClickable = true
                 setOnClickListener {
                     if (prefs.theme == t.key) return@setOnClickListener
-                    prefs.theme = t.key
-                    prefs.touch()
-                    Pixel.load(context)
-                    recreate()
+                    restyle { prefs.theme = t.key }
                 }
                 // Three swatches: background, text, quiet text.
                 for (c in listOf(t.bg, t.ink, t.muted)) addView(View(context).apply {
@@ -452,7 +475,7 @@ class SettingsActivity : Activity() {
 
     private fun searchPage(accent: Int) {
         section("BITTER SEARCHER")
-        body.addView(note("Your search screen: the box, a row of apps (your usual ones, then matches as you type), and your recent searches. Everything stays on this phone."))
+        body.addView(note("Your search screen: the box, a row of apps (your usual ones, then matches as you type), and answers. What you type stays on this phone until you tap a web result (unless you turn on suggestions below)."))
         body.addView(Pixel.label(this, "BAR STYLE", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 6), 0, Pixel.dpi(context, 6)) })
         row(SearchLooks.BARS.map { (k, n) -> choice(n.uppercase(), prefs.searchBar == k) { changed { prefs.searchBar = k } } })
         body.addView(Pixel.label(this, "BAR POSITION", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
@@ -474,6 +497,7 @@ class SettingsActivity : Activity() {
         body.addView(Pixel.label(this, "WEB SEARCH WITH", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(SearchLooks.ENGINES.map { (k, n) -> choice(n.uppercase(), prefs.searchEngine == k) { changed { prefs.searchEngine = k } } })
         toggleRow("Suggestions as you type", "Shows what your search engine suggests. Each letter you type goes to it, so it's off unless you want it.", prefs.searchSuggest) { v -> changed { prefs.searchSuggest = v } }
+        toggleRow("Money conversions", "\"20 usd in cad\". Gets the day's rates (European Central Bank) only when you type a money question. What you typed isn't sent.", prefs.searchMoney) { v -> changed { prefs.searchMoney = v } }
         body.addView(Pixel.label(this, "BAR ON HOME, UNDER THE DOCK", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         row(listOf(
             choice("ON", prefs.homeSearchBar) { changed { prefs.homeSearchBar = true } },
@@ -496,7 +520,7 @@ class SettingsActivity : Activity() {
         row(listOf(
             choice("KEYBOARD ON OPEN", prefs.drawerKeyboard) { changed { prefs.drawerKeyboard = !prefs.drawerKeyboard } },
         ))
-        body.addView(note("Search also does sums (12*8), conversions (5 km to mi, 2 gb to mb, 3 cups to ml), the time anywhere (time in tokyo), phone settings and the web."))
+        body.addView(note("Search also does sums (12*8), conversions (5 km to mi, 3 cups to ml), money (20 usd in cad), timers (timer 10 min), alarms (alarm 7:30), the time anywhere (time in tokyo), the flashlight, phone settings and the web."))
         row(listOf(
             choice("SEARCH CONTACTS", prefs.searchContacts) {
                 if (prefs.searchContacts) changed { prefs.searchContacts = false }
@@ -608,7 +632,7 @@ class SettingsActivity : Activity() {
         body.addView(note(when {
             chosen -> "It's your keyboard now. Try it in the box below."
             on -> "Turned on. One more step: switch to it."
-            else -> "Two steps: turn it on in Android's keyboard list, then switch to it. Android warns that a keyboard could collect what you type; this one never goes online and never keeps sentences or anything from password boxes."
+            else -> "Two steps: turn it on in Android's keyboard list, then switch to it. Android warns that a keyboard could collect what you type; what you type stays on this phone (only GIF searches go out, if you set that up), and it never keeps sentences or anything from password boxes."
         }))
         if (!on) body.addView(Pixel.button(this, "1. TURN IT ON", accent) {
             try {
@@ -823,10 +847,64 @@ class SettingsActivity : Activity() {
             Pixel.button(this, "RESTORE", accent) { restore() },
         ))
 
+        section("UPDATES")
+        val waiting = Updates.waiting(this)
+        val at = Updates.checkedAt(this)
+        body.addView(note(when {
+            waiting != null -> "Version $waiting is out. You have ${versionName()}."
+            at > 0 -> "You have ${versionName()}. Nothing newer when last checked, ${android.text.format.DateUtils.getRelativeTimeSpanString(at)}."
+            else -> "You have ${versionName()}. Not checked yet."
+        }))
+        row(listOfNotNull(
+            if (waiting != null) Pixel.button(this, "GET $waiting", accent) { Updates.open(this) } else null,
+            Pixel.button(this, "CHECK NOW", if (waiting != null) Pixel.MUTED else accent) {
+                Pixel.say(this, "Checking...")
+                Updates.check(this, now = true) { ok ->
+                    if (isDestroyed) return@check
+                    if (!ok) Pixel.say(this, "Couldn't reach the download page. Try again when you're online.")
+                    else if (Updates.waiting(this) == null) Pixel.say(this, "You have the newest version.")
+                    render()
+                }
+            },
+        ))
+        toggleRow("Tell me when there's a new version", "Looks at bitlauncher's public download page once a day. It only asks what the newest version is; nothing downloads until you tap.", prefs.updateCheck) { v -> changed { prefs.updateCheck = v } }
+
+        section("CRASH NOTES")
+        val notes = CrashNotes.all(this)
+        CrashNotes.seen(this)
+        if (notes.isEmpty()) body.addView(note("None. If bitlauncher ever crashes, what happened is saved here, on this phone only. Nothing is sent unless you share it."))
+        else {
+            body.addView(note("${notes.size} saved, on this phone only. The newest is below. Have a look, then share it with whoever is fixing it."))
+            body.addView(TextView(this).apply {
+                text = notes.first().lines().take(14).joinToString("\n")
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(Pixel.INK)
+                textSize = 11f
+                setTextIsSelectable(true)
+                background = PanelDrawable(context, Pixel.PANEL, Pixel.MUTED)
+                val p = Pixel.dpi(context, 12)
+                setPadding(p, p, p, p)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Pixel.dpi(this@SettingsActivity, 8) })
+            row(listOf(
+                Pixel.button(this, "SHARE", accent) { CrashNotes.share(this) },
+                Pixel.button(this, "DELETE", Pixel.MUTED) { CrashNotes.clear(this); render() },
+            ))
+        }
+
         section("ABOUT")
-        body.addView(note("bitlauncher ${versionName()}. Part of the 128bit family. No ads. Nothing goes online unless you turn on weather or sign in to your 128bit account."))
+        body.addView(note("bitlauncher ${versionName()}. Part of the 128bit family. No ads. It goes online for the daily update check and for exchange rates when you search for money (both can be turned off), and for things you turn on yourself, like weather or your 128bit account."))
     }
 
+
+    /** A new theme: every panel is coloured as it's made, so this screen starts again in it. */
+    private fun restyle(change: () -> Unit) {
+        change()
+        prefs.touch()
+        Pixel.load(this)
+        SearchWidgets.refreshAll(this)
+        FamilyTheme.broadcast(this)
+        recreate()
+    }
 
     private fun changed(change: () -> Unit) {
         val look = prefs.accent to prefs.theme
@@ -912,6 +990,14 @@ class SettingsActivity : Activity() {
             choice("DOTS", prefs.dots && !prefs.dotNumbers) { changed { prefs.dots = true; prefs.dotNumbers = false } },
             choice("OFF", !prefs.dots) { changed { prefs.dots = false } },
         ))
+        val muted = prefs.dotsMuted
+        if (muted.isEmpty()) body.addView(note("To turn dots off for one noisy app, hold it on home and pick \"No dots for this app\"."))
+        else {
+            body.addView(note("No dots for these. Tap one to bring its dots back."))
+            for (pair in muted.sortedBy { NoteCards.appName(this, it.substringBefore('/')).lowercase() }.chunked(2)) row(pair.map { key ->
+                choice(NoteCards.appName(this, key.substringBefore('/')).uppercase() + "  X", false) { changed { prefs.dotsMuted = prefs.dotsMuted - key } }
+            })
+        }
         body.addView(Pixel.label(this, "SWIPE DOWN ON HOME OPENS", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 6)) })
         row(listOf(
             choice("PIXEL LIST", prefs.swipeDown == "pixel") { changed { prefs.swipeDown = "pixel" } },
@@ -1046,7 +1132,7 @@ class SettingsActivity : Activity() {
     /** Your own theme: tap a colour to change it, then USE MY THEME. */
     private fun customThemeSection(accent: Int) {
         val mine = Pixel.custom(prefs)
-        val using = prefs.theme == "custom"
+        val using = !prefs.themeAuto && prefs.theme == "custom"
         body.addView(Pixel.label(this, "MY THEME", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 10), 0, Pixel.dpi(context, 6)) })
         val roles = listOf(Triple("bg", "BACKGROUND", mine.bg), Triple("panel", "PANELS", mine.panel), Triple("ink", "TEXT", mine.ink), Triple("muted", "QUIET TEXT", mine.muted))
         for ((role, label, c) in roles) body.addView(LinearLayout(this).apply {
@@ -1061,11 +1147,7 @@ class SettingsActivity : Activity() {
                     for ((r, _, cur) in roles) if (r != role) prefs.setCustomColor(r, cur)
                     prefs.setCustomColor(role, picked)
                     prefs.touch()
-                    if (prefs.theme == "custom") {
-                        Pixel.load(context)
-                        FamilyTheme.broadcast(context)
-                        recreate()
-                    } else render()
+                    if (Pixel.theme.key == "custom") restyle {} else render()
                 }.show()
             }
             addView(View(context).apply { background = PanelDrawable(context, c, Pixel.SHADOW, shadow = false) },
@@ -1077,13 +1159,9 @@ class SettingsActivity : Activity() {
         if (Colors.contrast(mine.ink, mine.bg) < 4.5 || Colors.contrast(mine.ink, mine.panel) < 4.5) {
             body.addView(note("Text and background are close in brightness, so words may be hard to read. Make one lighter or darker."))
         }
-        body.addView(Pixel.button(this, if (using) "USING MY THEME" else "USE MY THEME", accent) {
-            if (prefs.theme == "custom") return@button
-            prefs.theme = "custom"
-            prefs.touch()
-            Pixel.load(this)
-            FamilyTheme.broadcast(this)
-            recreate()
+        // With day and night on, it's one of the choices in each list instead.
+        if (!prefs.themeAuto) body.addView(Pixel.button(this, if (using) "USING MY THEME" else "USE MY THEME", accent) {
+            if (prefs.theme != "custom") restyle { prefs.theme = "custom" }
         }.full())
     }
 
@@ -1398,6 +1476,8 @@ class SettingsActivity : Activity() {
             isClickable = true
             setOnClickListener { onClick() }
         }
+
+    private fun gap() = body.addView(View(this), LinearLayout.LayoutParams(-1, Pixel.dpi(this, 6)))
 
     private fun row(views: List<View>) {
         val row = LinearLayout(this)

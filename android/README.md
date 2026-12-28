@@ -1,8 +1,10 @@
 # bitlauncher for Android
 
 A pixel home screen that stays out of the way. Native Kotlin and plain Android
-views: no UI toolkit, no libraries. Nothing goes online unless you turn on
-something that needs it (weather, GIFs, the 128bit account).
+views: no UI toolkit, no libraries. Two small things go online by
+themselves, and both can be turned off: a once-a-day check for a new version, and
+exchange rates when you ask search a money question. Everything else waits until
+you turn it on (weather, GIFs, web suggestions, the 128bit account).
 
 ## What's in it
 
@@ -23,7 +25,7 @@ something that needs it (weather, GIFs, the 128bit account).
 | **Today** | Date, weather, your next events (calendar, read only, asks first), what's playing with controls and pixelated cover art, and any widgets you add (move, resize, remove). |
 | **Scenes** | Hand-built pixel landscapes behind home: Prairie, Railway (a freight train rolls through every minute or two, the diesel in your accent colour), Rockies, Night City, Desert. Layers slide at different speeds as you swipe; the sky follows the real time of day, with stars and a moon at night, or hold it at dawn, day, dusk or night. |
 | **Weather** | Off until you turn it on. Then a rough location goes to Open-Meteo (free, no account) and rain, snow, fog or storms appear in the scene, on Today and on the lock screen. Cached, so no signal means an older reading, never a made-up one. Animation pauses on battery saver, under 20%, and off-screen. |
-| **Themes & icons** | Five free themes (128bit, Game Boy, NES, PICO-8, CRT Amber). Any standard icon pack, pixelated. Rename any app, or give it a photo as its icon. Labels can be hidden per page or per folder. |
+| **Themes & icons** | Eight free themes: five dark (128bit, Game Boy, NES, PICO-8, CRT Amber) and three light (Paper, Cloud, Pocket). Pick one for day and one for night and they switch when the phone goes dark. Any standard icon pack, pixelated. Rename any app, or give it a photo as its icon. Labels can be hidden per page or per folder. |
 | **Shift mode** | A Work layout alongside Home. Switch by hand, on a schedule (overnight shifts too), or from Railtime going on and off duty. See `docs/FAMILY_THEME.md`. |
 | **Settings** | Grid, icon size, labels, accent colour (free), hidden apps, backup and restore, set as home app. |
 | **Pixel clock** | Hand-drawn 5x7 block digits and the date above the grid (Settings → Home clock). Tap it for your alarms. |
@@ -39,6 +41,12 @@ something that needs it (weather, GIFs, the 128bit account).
 | **Motion** | Pixel art, smooth movement. The app drawer follows your finger up and down and finishes at the speed you flicked; pages settle the same way and resist past the ends. Icons squish when pressed and spring back, a dropped icon settles into place, folders and menus grow in and fade out, a changed clock digit slides down, and the lock screen follows your swipe 1:1. Off in Settings, and off whenever the phone's "remove animations" is on. |
 | **Folder styles** | Grid, big cover, treasure chest (the lid flips open), inventory bag (opens as an RPG inventory), game cartridge, card stack, floppy disk, CRT TV (flips through the apps inside). Optional app-count tag. Hold a folder → Style. |
 | **Pages** | Pinch in on home (or long-press → Pages): all pages as thumbnails; drag to reorder, X to delete, + to add. |
+| **Search answers** | Type "timer 10 min", "alarm 7:30", "20 usd in cad", "15% of 80" or "flashlight". Timers and alarms go to your clock app. Money uses the European Central Bank's daily rates from frankfurter.dev: the whole table is fetched, at most every 12 hours and only when you ask a money question, so what you typed is never sent. The rate's date is shown. Can be turned off. |
+| **Pixel widgets** | Clock, weather, battery and your pet, for any launcher's home screen. The weather one shows the last real reading, or says weather is off. |
+| **Pick several** | Hold empty space or an icon, tick a handful, then move them to a page, drop them in a folder or remove them together. Undo works. |
+| **Dots per app** | Hold an app to turn its dots off. The list is in Settings. |
+| **Updates** | Once a day it asks GitHub for the newest version number and tells you if there's a newer one; one tap opens the download page. Can be turned off. |
+| **Crash notes** | If it crashes, what went wrong is kept on the phone (the last five) for you to read, share or delete. Never sent by itself. |
 | **Undo** | Removing anything (apps, folders, widgets, pages) shows UNDO for five seconds. |
 | **NEW** | Apps installed in the last two days that you haven't opened yet. |
 | **128bit account** | Optional sign-in (same account as FIT, Play, Tracker): backs up both layouts and settings, restores on a new phone, and puts quests and your 128bit activity on Today. |
@@ -111,7 +119,11 @@ and keep it somewhere safe. Never commit it.
 | `AppIconView.kt` | One hand-drawn icon. |
 | `Crisp.kt` | Even pixels at any icon size. |
 | `AppSearch.kt` | Matching what you typed to app names. |
-| `BitterSearch.kt` | Everything search finds besides apps. |
+| `BitterSearch.kt`, `BitterSearchView.kt` | Everything search finds besides apps, and its screen. |
+| `SearchTools.kt`, `SearchArt.kt` | Reading timers, alarms and money; exchange rates; search's pictures. |
+| `PixelWidgets.kt` | The four widgets other launchers can use. |
+| `Care.kt` | Update check and crash notes. |
+| `HomeBar.kt` | The card above the dock. |
 | `Keyboard.kt`, `KeyboardExtras.kt` | The pixel keyboard. |
 | `Overlays.kt` | Drawer, folder panel, pixel menu. |
 | `Widgets.kt`, `WidgetPicker.kt` | Widget host and picker. |

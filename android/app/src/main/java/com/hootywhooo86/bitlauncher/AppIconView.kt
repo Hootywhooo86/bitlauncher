@@ -128,6 +128,10 @@ class AppIconView(context: Context) : View(context) {
     var isNew = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** Picking several icons: null when not picking, else whether this one is picked. */
+    var picked: Boolean? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** A notification dot: something new in this app (or in this folder). */
     var hasDot = false
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -162,6 +166,14 @@ class AppIconView(context: Context) : View(context) {
         textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 9f, resources.displayMetrics)
         color = Pixel.INK
     }
+
+    /** On the wallpaper, where the label needs light text and a shadow whatever the theme. */
+    var onWall = false
+        set(v) {
+            if (field == v) return
+            field = v
+            textPaint.color = if (v) Pixel.WALL_INK else Pixel.INK
+        }
     private val shadowPaint = Paint(textPaint).apply { color = Pixel.SHADOW }
     private val placeholderPaint = Paint().apply { color = withAlpha(Pixel.MUTED, 90) }
     private val dotPaint = Paint()
@@ -340,14 +352,32 @@ class AppIconView(context: Context) : View(context) {
             dotPaint.color = accent
             canvas.drawRect(right - size + p, top + p, right - p, top + size - p, dotPaint)
         }
+        picked?.let { on ->
+            // A pixel tick box on the top-left corner.
+            val p = Pixel.dp(context, 2f)
+            val l = r.left - p
+            val t = r.top - p
+            dotPaint.color = Pixel.SHADOW
+            canvas.drawRect(l, t, l + p * 10, t + p * 10, dotPaint)
+            dotPaint.color = if (on) accent else Pixel.PANEL
+            canvas.drawRect(l + p, t + p, l + p * 9, t + p * 9, dotPaint)
+            if (on) {
+                dotPaint.color = Pixel.BG
+                for ((x, y) in TICK) canvas.drawRect(l + p * x, t + p * y, l + p * (x + 1), t + p * (y + 2), dotPaint)
+            }
+        }
         if (showLabel && label.isNotEmpty()) {
             fitLabel()
             val text = fitted
             val x = (width - fittedWidth) / 2
             val y = r.bottom + textPaint.textSize * 1.35f
-            canvas.drawText(text, x + px, y + px, shadowPaint)
+            if (onWall || !Pixel.isLight()) canvas.drawText(text, x + px, y + px, shadowPaint)
             canvas.drawText(text, x, y, textPaint)
         }
+    }
+
+    private companion object {
+        val TICK = arrayOf(2 to 4, 3 to 5, 4 to 6, 5 to 5, 6 to 4, 7 to 3)
     }
 
     // The label as it fits, measured once per name and width rather than on every frame.
@@ -367,6 +397,7 @@ class AppIconView(context: Context) : View(context) {
     /** What a screen reader says for this icon. */
     fun spoken(): String = buildList {
         add(label.ifEmpty { "Icon" })
+        picked?.let { add(if (it) "picked" else "not picked") }
         if (folderSprites != null) add(if (folderStyle == "pair") "app pair" else if (folderCount == 1) "folder, 1 app" else "folder, $folderCount apps")
         if (isNew) add("new")
         if (hasDot) add(if (dotCount > 1) "$dotCount notifications" else if (dotCount == 1) "1 notification" else "has notifications")

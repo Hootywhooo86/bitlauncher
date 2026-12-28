@@ -524,15 +524,15 @@ class MiniWeatherView(context: Context, private val code: Int, private val night
     override fun onDraw(c: Canvas) {
         val r = rows()
         val u = floor(minOf(width / 10f, height / 8f)).coerceAtLeast(1f)
-        val ox = (width - u * 10) / 2
-        val oy = (height - u * 8) / 2
+        val ox = floor((width - u * 10) / 2)
+        val oy = floor((height - u * 8) / 2)
         for (y in r.indices) for (x in r[y].indices) {
             p.color = when (r[y][x]) {
-                '#' -> Pixel.INK
+                '#' -> if (Pixel.isLight()) blend(Pixel.MUTED, Pixel.PANEL, 0.35f) else Pixel.INK
                 '+' -> Pixel.MUTED
                 'y' -> 0xFFFFD34D.toInt()
                 'b' -> 0xFF7EB2F2.toInt()
-                'w' -> 0xFFFFFFFF.toInt()
+                'w' -> if (Pixel.isLight()) 0xFF7FA6CC.toInt() else 0xFFFFFFFF.toInt()
                 'z' -> 0xFFFFE27A.toInt()
                 'm' -> 0xFFE8E8F2.toInt()
                 else -> continue

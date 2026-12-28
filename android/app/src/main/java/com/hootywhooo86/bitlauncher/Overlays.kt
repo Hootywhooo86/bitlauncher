@@ -36,7 +36,25 @@ private val MARKS = Regex("\\p{M}+")
  */
 class DrawerView(context: Context, private val bind: (AppIconView, AppEntry) -> Unit) : FrameLayout(context) {
     /** Something search can do besides open an app: a sum, a conversion, a setting, a contact, the web. */
-    class Answer(val title: String, val detail: String, val action: () -> Unit)
+    class Answer(
+        val title: String,
+        val detail: String,
+        /** Which group it's shown with. */
+        val group: Group = Group.PHONE,
+        /** Its picture (see [SearchArt]). */
+        val art: String = "bolt",
+        /** The app it belongs to, whose icon is shown instead. */
+        val pkg: String? = null,
+        /** The answer itself, shown large: what tapping it does. */
+        val big: String? = null,
+        /** Smaller buttons beside it, like CALL and TEXT. */
+        val more: List<Pair<String, () -> Unit>> = emptyList(),
+        val action: () -> Unit,
+    )
+
+    enum class Group(val heading: String) {
+        ANSWER(""), WEB("WEB"), PEOPLE("PEOPLE"), PHONE("ON THIS PHONE"), SETTINGS("SETTINGS"), ELSEWHERE("SEARCH IN")
+    }
 
     /** Answers for what's typed (the activity knows about contacts, settings and the web). */
     var answersFor: ((query: String, appMatches: Int) -> List<Answer>)? = null

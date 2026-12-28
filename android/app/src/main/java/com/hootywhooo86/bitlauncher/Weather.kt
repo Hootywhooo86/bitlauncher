@@ -147,7 +147,7 @@ class WeatherClient(private val context: Context) {
     }
 
     /** Fetch if the reading is older than 30 minutes; [done] runs on the main thread either way. */
-    fun refreshIfStale(done: (WeatherNow?) -> Unit) {
+    fun refreshIfStale(background: Boolean = false, done: (WeatherNow?) -> Unit) {
         val have = cached()
         if (!enabled()) {
             problem = "Weather is off."
@@ -166,8 +166,11 @@ class WeatherClient(private val context: Context) {
         }
         worker.execute {
             val result = try {
-                val loc = location() ?: throw IllegalStateException("no location")
-                val place = placeName(loc)
+                // A widget's refresh runs in the background, where Android doesn't say where you
+                // are: that uses the place the last reading was for.
+                val here = if (background) null else location()
+                val loc = here ?: lastPlace() ?: throw IllegalStateException("no location")
+                val place = if (here != null) placeName(here) else have?.place ?: placeName(loc)
                 val url = URL(
                     "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f".format(Locale.US, loc.latitude, loc.longitude) +
                         "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
@@ -199,6 +202,14 @@ class WeatherClient(private val context: Context) {
             }
             main.post { done(result) }
         }
+    }
+
+    /** Where the last reading was for: it's in the reading itself. */
+    private fun lastPlace(): Location? = try {
+        val o = JSONObject(JSONObject(file.readText()).getString("raw"))
+        Location("last reading").apply { latitude = o.getDouble("latitude"); longitude = o.getDouble("longitude") }
+    } catch (e: Exception) {
+        null
     }
 
     /** The newest location any provider already has. No GPS warm-up: rough is all we need. */

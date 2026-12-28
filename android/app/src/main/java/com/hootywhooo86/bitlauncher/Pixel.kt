@@ -23,13 +23,16 @@ class PixelTheme(val key: String, val name: String, val bg: Int, val panel: Int,
 
 /** The family look: navy, ink, muted grey, one accent the user picks. Colour only for meaning. */
 object Pixel {
-    /** Every theme is free. Default first. */
+    /** Every theme is free. Default first; the light ones, for day, last. */
     val THEMES = listOf(
         PixelTheme("default", "128bit", 0xFF0B0B16.toInt(), 0xFF141428.toInt(), 0xFFF4F1FF.toInt(), 0xFF9A97B8.toInt()),
         PixelTheme("gameboy", "Game Boy", 0xFF0F380F.toInt(), 0xFF1F4A1F.toInt(), 0xFFC4DF6B.toInt(), 0xFF8BAC0F.toInt()),
         PixelTheme("nes", "NES", 0xFF0A0A0A.toInt(), 0xFF24245C.toInt(), 0xFFFCFCFC.toInt(), 0xFFA4A4A4.toInt()),
         PixelTheme("pico8", "PICO-8", 0xFF1D2B53.toInt(), 0xFF2E1F47.toInt(), 0xFFFFF1E8.toInt(), 0xFFC2C3C7.toInt()),
         PixelTheme("amber", "CRT Amber", 0xFF120900.toInt(), 0xFF261600.toInt(), 0xFFFFB000.toInt(), 0xFFB37A00.toInt()),
+        PixelTheme("paper", "Paper (light)", 0xFFF3ECDC.toInt(), 0xFFFFFAEE.toInt(), 0xFF2A2438.toInt(), 0xFF6B6379.toInt()),
+        PixelTheme("cloud", "Cloud (light)", 0xFFDDE8F2.toInt(), 0xFFF7FBFF.toInt(), 0xFF1B2A41.toInt(), 0xFF55667E.toInt()),
+        PixelTheme("mint", "Pocket (light)", 0xFFC9D6A3.toInt(), 0xFFDCE7BC.toInt(), 0xFF1E2B16.toInt(), 0xFF4D5E38.toInt()),
     )
 
     var theme: PixelTheme = THEMES[0]
@@ -39,8 +42,42 @@ object Pixel {
     fun load(context: Context) {
         val prefs = Prefs(context)
         IconCache.SIZE = when (prefs.pixelDetail) { "chunky" -> 32; "ultra" -> 128; else -> 64 }
-        val key = prefs.theme
-        theme = if (key == "custom") custom(prefs) else THEMES.firstOrNull { it.key == key } ?: THEMES[0]
+        theme = themeFor(prefs, themeKey(context, prefs))
+    }
+
+    /** Is the phone in its dark mode? */
+    fun isNight(context: Context): Boolean = context.resources.configuration.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /** The theme to show now: the one picked, or the day or night one if they follow the phone. */
+    fun themeKey(context: Context, prefs: Prefs = Prefs(context)): String =
+        if (!prefs.themeAuto) prefs.theme else if (isNight(context)) prefs.themeNight else prefs.themeDay
+
+    /** A light background: dark text, dark status bar icons, deeper accents. */
+    fun isLight(bg: Int = BG): Boolean = Colors.contrast(bg, 0xFF000000.toInt()) > Colors.contrast(bg, 0xFFFFFFFF.toInt())
+
+    /** [accent] as it can be read on this theme: on a light one, the same colour but deeper. */
+    fun fit(accent: Int): Int {
+        if (!isLight()) return accent
+        var c = accent
+        var i = 0
+        while (Colors.contrast(c, BG) < 4.0 && i++ < 20) c = blend(c, 0xFF14101F.toInt(), 0.09f)
+        return c
+    }
+
+    /** Text straight on the wallpaper, where a light theme's dark ink could vanish. */
+    val WALL_INK: Int get() = if (isLight()) 0xFFF4F1FF.toInt() else INK
+
+    /** Dark status bar icons when what's under them is a light theme, white ones otherwise. */
+    fun barIcons(window: android.view.Window, onTheme: Boolean = true) {
+        val dark = onTheme && isLight()
+        val v = window.decorView
+        @Suppress("DEPRECATION")
+        val flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        @Suppress("DEPRECATION")
+        val want = if (dark) v.systemUiVisibility or flags else v.systemUiVisibility and flags.inv()
+        @Suppress("DEPRECATION")
+        if (v.systemUiVisibility != want) v.systemUiVisibility = want
     }
 
     /** The user's own theme, from their four colours; starts as a copy of the default. */

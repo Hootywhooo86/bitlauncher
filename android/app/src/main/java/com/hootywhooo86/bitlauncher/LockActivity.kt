@@ -49,7 +49,20 @@ class BitApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Pixel.load(this)
+        CrashNotes.install(this)
         syncLockScreen()
+        PixelWidgets.watch(this)
+    }
+
+    /** The phone went dark or light: the widgets change with it (screens look after themselves). */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!Prefs(this).themeAuto) return
+        val before = Pixel.theme.key
+        Pixel.load(this)
+        if (Pixel.theme.key == before) return
+        SearchWidgets.refreshAll(this)
+        FamilyTheme.broadcast(this)
     }
 
     /** Call after the setting changes. */

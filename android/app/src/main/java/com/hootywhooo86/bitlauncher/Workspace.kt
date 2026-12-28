@@ -594,7 +594,7 @@ class PageDots(context: Context) : View(context) {
         var x = (width - total) / 2
         val y = (height - size) / 2
         for (i in 0 until count) {
-            paint.color = if (i == current) accent else withAlpha(Pixel.INK, 110)
+            paint.color = if (i == current) accent else withAlpha(Pixel.WALL_INK, 110)
             val g = if (i == current) grow * size / 3f else 0f
             canvas.drawRect(x - g, y - g, x + size + g, y + size + g, paint)
             x += size + gap

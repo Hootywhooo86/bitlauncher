@@ -22,7 +22,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.provider.AlarmClock
 import android.view.View
+import com.hootywhooo86.bitlauncher.DrawerView.Group
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 
@@ -42,9 +44,10 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
     /** Suggestions arrived for what's typed now: show them. */
     var onMore: (() -> Unit)? = null
 
-    private fun start(intent: Intent, what: String) {
+    private fun start(intent: Intent, what: String, then: () -> Unit = {}) {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            then()
             done()
         } catch (e: Exception) {
             say("No app on this phone can open $what.")
@@ -55,19 +58,43 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
         val query = q.trim()
         if (query.isEmpty()) return emptyList()
         val out = mutableListOf<DrawerView.Answer>()
-        Search.calculate(query)?.let { out += DrawerView.Answer("= $it", "Calculator  ·  tap to copy") { copy(it) } }
-        Search.convert(query)?.let { out += DrawerView.Answer("= $it", "Conversion  ·  tap to copy") { copy(it.substringBefore(' ')) } }
-        Search.worldTime(query, is24 = android.text.format.DateFormat.is24HourFormat(context))?.let { out += DrawerView.Answer(it, "World clock  ·  tap to copy") { copy(it) } }
+        val is24 = android.text.format.DateFormat.is24HourFormat(context)
+        Search.calculate(query)?.let { out += DrawerView.Answer("= $it", "Calculator  ·  tap to copy", Group.ANSWER, "sum", big = "COPY") { copy(it) } }
+        Search.convert(query)?.let { out += DrawerView.Answer("= $it", "Conversion  ·  tap to copy", Group.ANSWER, "swap", big = "COPY") { copy(it.substringBefore(' ')) } }
+        if (out.isEmpty()) Ask.money(query)?.let { m -> out += money(m) }
+        Ask.timer(query)?.let { s ->
+            out += DrawerView.Answer(Ask.length(s), "Timer  ·  in your clock app", Group.ANSWER, "timer", big = "START") {
+                start(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, s).putExtra(AlarmClock.EXTRA_SKIP_UI, true), "a timer") {
+                    say("${Ask.length(s)} timer sent to your clock app.")
+                }
+            }
+        }
+        Ask.alarm(query)?.let { (h, min) ->
+            val at = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, h); set(java.util.Calendar.MINUTE, min) }.time
+            val text = android.text.format.DateFormat.getTimeFormat(context).format(at)
+            out += DrawerView.Answer(text, "Alarm  ·  in your clock app", Group.ANSWER, "alarm", big = "SET") {
+                start(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, h).putExtra(AlarmClock.EXTRA_MINUTES, min).putExtra(AlarmClock.EXTRA_SKIP_UI, true), "an alarm") {
+                    say("Alarm for $text sent to your clock app.")
+                }
+            }
+        }
+        // Those are the whole answer. The ones below might not be all you wanted.
+        val answered = out.any { it.group == Group.ANSWER && it.big != null }
+        Search.worldTime(query, is24 = is24)?.let { out += DrawerView.Answer(it, "World clock  ·  tap to copy", Group.ANSWER, "history", big = "COPY") { copy(it) } }
+        // The whole word means you want it; the start of one might still be a web search.
+        val now = rightNow(query)
+        val asked = query.lowercase() in setOf("flashlight", "torch", "battery", "weather", "forecast", "temperature")
+        if (asked) out += now
         out += direct(query)
-        val answered = out.firstOrNull()?.title?.startsWith("= ") == true
         if (!answered) {
             out += web(query)
             out += suggestions(query).map { s -> webAnswer(s, "Suggestion") }
         }
+        if (!asked) out += now
         val found = lookUp(query)
         out += found.contacts
         if (!answered) {
-            out += DrawerView.Answer("\"$query\" on YouTube", "YouTube") {
+            out += DrawerView.Answer("\"$query\" on YouTube", "YouTube", Group.ELSEWHERE, "play") {
                 val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", query)
                 if (yt.resolveActivity(context.packageManager) != null) start(yt, "YouTube")
                 else start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))), "YouTube")
@@ -79,20 +106,79 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             out += found.events
             out += found.files
         }
-        for (page in Search.settings(query)) out += DrawerView.Answer(page.label, "Phone settings") {
+        for (page in Search.settings(query)) out += DrawerView.Answer(page.label, "Phone settings", Group.SETTINGS, "gear") {
             start(Intent(page.action), "the ${page.label} settings")
         }
         out += launcherSettings(query)
         if (query.length >= 2 && !answered) {
-            out += DrawerView.Answer("\"$query\" on a map", "Maps") {
+            out += DrawerView.Answer("\"$query\" on a map", "Maps", Group.ELSEWHERE, "map") {
                 start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))), "a map")
             }
-            out += DrawerView.Answer("\"$query\" in the Play Store", "Apps to install") {
+            out += DrawerView.Answer("\"$query\" in the Play Store", "Apps to install", Group.ELSEWHERE, "store") {
                 start(Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=" + Uri.encode(query))), "the Play Store")
             }
-            out += DrawerView.Answer("\"$query\" on Wikipedia", "Wikipedia") {
+            out += DrawerView.Answer("\"$query\" on Wikipedia", "Wikipedia", Group.ELSEWHERE, "wiki") {
                 start(Intent(Intent.ACTION_VIEW, Uri.parse("https://en.wikipedia.org/w/index.php?search=" + Uri.encode(query))), "Wikipedia")
             }
+        }
+        return out
+    }
+
+    /** Money, from the day's rates. Says so plainly when there are none to go by. */
+    private fun money(m: Ask.Money): DrawerView.Answer {
+        val asked = "${amount(m.amount, m.from)} ${m.from} in ${m.to}"
+        if (!prefs.searchMoney) return DrawerView.Answer(asked, "Money conversions are off  ·  tap to turn on", Group.ANSWER, "money") {
+            prefs.searchMoney = true
+            onMore?.invoke()
+        }
+        Rates.refresh(context) { onMore?.invoke() }
+        val rates = Rates.cached(context)
+        val v = rates?.convert(m) ?: return DrawerView.Answer(asked,
+            if (Rates.failed) "No exchange rates: check your connection  ·  tap to retry" else "Getting today's rates...", Group.ANSWER, "money") { onMore?.invoke() }
+        val one = rates.convert(Ask.Money(1.0, m.from, m.to)) ?: 0.0
+        val day = try {
+            java.time.LocalDate.parse(rates.date).format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+        } catch (e: Exception) {
+            rates.date
+        }
+        val text = amount(v, m.to)
+        return DrawerView.Answer("= $text ${m.to}", "1 ${m.from} = ${Search.format(java.math.BigDecimal(one).round(java.math.MathContext(4)).toDouble())} ${m.to}  ·  ECB rate, $day",
+            Group.ANSWER, "money", big = "COPY") { copy(text) }
+    }
+
+    /** "1,240.50" with as many decimals as that money has; more for tiny amounts. */
+    private fun amount(v: Double, code: String): String {
+        val digits = try { java.util.Currency.getInstance(code).defaultFractionDigits.coerceAtLeast(0) } catch (e: Exception) { 2 }
+        return if (v != 0.0 && v < 0.01) Search.format(java.math.BigDecimal(v).round(java.math.MathContext(3)).toDouble())
+        else String.format(java.util.Locale.US, "%,.${digits}f", v)
+    }
+
+    private var torch: Torch? = null
+
+    /** Let go of the flashlight watcher when the screen closes. */
+    fun close() {
+        torch?.stop()
+        torch = null
+    }
+
+    /** What the phone can tell or do on the spot: the flashlight, the battery, the weather. */
+    private fun rightNow(q: String): List<DrawerView.Answer> {
+        fun asks(vararg words: String) = q.length >= 4 && words.any { it.startsWith(q, true) }
+        val out = mutableListOf<DrawerView.Answer>()
+        if (asks("flashlight", "torch", "light on", "light off")) {
+            val t = torch ?: Torch(context, ::say) { onMore?.invoke() }.also { torch = it; it.start() }
+            out += DrawerView.Answer(if (t.on) "Turn the flashlight off" else "Turn the flashlight on", "Flashlight", Group.PHONE, "torch") { t.toggle() }
+        }
+        if (asks("battery", "charge")) {
+            val (level, plugged) = PixelWidgets.battery(context)
+            out += DrawerView.Answer("Battery $level%" + if (plugged) ", charging" else "", "Battery  ·  tap for usage", Group.PHONE, "battery") {
+                start(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "battery usage")
+            }
+        }
+        if (asks("weather", "forecast", "temperature")) WeatherClient(context).takeIf { it.enabled() }?.cached()?.let { w ->
+            val at = android.text.format.DateUtils.getRelativeTimeSpanString(w.fetchedAt)
+            out += DrawerView.Answer("${WeatherCodes.temp(w.tempC, prefs.fahrenheit)}, ${WeatherCodes.describe(w.code).lowercase()}",
+                listOfNotNull("Weather", w.place, "$at").joinToString("  ·  "), Group.PHONE, "sun") { webAnswer("weather", null).action() }
         }
         return out
     }
@@ -143,7 +229,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
                 val dates = events(q)
                 if (wanted != q) return@execute
                 val files = FileSearch.find(context, q, prefs.searchFiles).map { f ->
-                    DrawerView.Answer(f.name, "${f.kind}  ·  on this phone") {
+                    DrawerView.Answer(f.name, "${f.kind}  ·  on this phone", Group.PHONE, when (f.kind) { "Photo" -> "photo"; "Video" -> "video"; else -> "music" }) {
                         start(Intent(Intent.ACTION_VIEW).setDataAndType(f.uri, f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name)
                     }
                 }
@@ -164,13 +250,13 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
     private fun direct(q: String): List<DrawerView.Answer> {
         val out = mutableListOf<DrawerView.Answer>()
         Search.webAddress(q)?.let { url ->
-            out += DrawerView.Answer("Open ${url.removePrefix("https://")}", "Website") { start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "that website") }
+            out += DrawerView.Answer("Open ${url.removePrefix("https://")}", "Website", Group.WEB, "web") { start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "that website") }
         }
         Search.phoneNumber(q)?.let { n ->
-            out += DrawerView.Answer("Call $n", "Phone") { start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n))), "the phone") }
-            out += DrawerView.Answer("Text $n", "Messages") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(n))), "messages") }
+            out += DrawerView.Answer("Call $n", "Phone", Group.PEOPLE, "phone") { start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n))), "the phone") }
+            out += DrawerView.Answer("Text $n", "Messages", Group.PEOPLE, "message") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(n))), "messages") }
         }
-        if (Search.isEmail(q)) out += DrawerView.Answer("Email $q", "Email") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$q")), "email") }
+        if (Search.isEmail(q)) out += DrawerView.Answer("Email $q", "Email", Group.PEOPLE, "mail") { start(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$q")), "email") }
         return out
     }
 
@@ -209,7 +295,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
                     } catch (e: Exception) {
                         s.`package`
                     }
-                    out += DrawerView.Answer(label, "Shortcut  ·  $app") {
+                    out += DrawerView.Answer(label, "Shortcut  ·  $app", pkg = s.`package`) {
                         try {
                             la.startShortcut(s, null, null)
                             done()
@@ -234,17 +320,33 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
                 android.provider.ContactsContract.Contacts._ID,
                 android.provider.ContactsContract.Contacts.LOOKUP_KEY,
                 android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                android.provider.ContactsContract.Contacts.HAS_PHONE_NUMBER,
             )
             context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
                 while (c.moveToNext() && out.size < 3) {
                     val lookup = android.provider.ContactsContract.Contacts.getLookupUri(c.getLong(0), c.getString(1))
                     val name = c.getString(2) ?: continue
-                    out += DrawerView.Answer(name, "Contact") { start(Intent(Intent.ACTION_VIEW, lookup), name) }
+                    val number = if (c.getInt(3) > 0) numberOf(c.getLong(0)) else null
+                    out += DrawerView.Answer(name, if (number != null) "Contact  ·  $number" else "Contact", Group.PEOPLE, "person", more = if (number == null) emptyList() else listOf(
+                        "CALL" to { start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))), "the phone") },
+                        "TEXT" to { start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))), "messages") },
+                    )) { start(Intent(Intent.ACTION_VIEW, lookup), name) }
                 }
             }
         } catch (e: Exception) {
         }
         return out
+    }
+
+    /** A contact's main number, or their first. */
+    private fun numberOf(id: Long): String? = try {
+        val p = android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        context.contentResolver.query(p, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?", arrayOf("$id"),
+            "${android.provider.ContactsContract.Data.IS_SUPER_PRIMARY} DESC, ${android.provider.ContactsContract.Data.IS_PRIMARY} DESC")
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: Exception) {
+        null
     }
 
     /** Your notifications that mention it. Nothing is stored; this is what's on the phone right now. */
@@ -253,7 +355,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             .sortedByDescending { it.posted }
             .take(3)
             .map { n ->
-                DrawerView.Answer(n.title.ifBlank { n.text }, "Notification  ·  ${NoteCards.appName(context, n.pkg)}") {
+                DrawerView.Answer(n.title.ifBlank { n.text }, "Notification  ·  ${NoteCards.appName(context, n.pkg)}", art = "bell", pkg = n.pkg) {
                     val pi = n.intent
                     if (pi == null) {
                         context.packageManager.getLaunchIntentForPackage(n.pkg)?.let { start(it, NoteCards.appName(context, n.pkg)) }
@@ -286,7 +388,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
                 while (c.moveToNext() && out.size < 3) {
                     val e = UpcomingEvent(c.getLong(0), c.getString(1) ?: continue, c.getLong(2), c.getLong(3), c.getInt(4) == 1)
                     if (e.end < now) continue
-                    out += DrawerView.Answer(e.title, "Calendar  ·  ${CalendarSource.whenText(context, e)}") {
+                    out += DrawerView.Answer(e.title, "Calendar  ·  ${CalendarSource.whenText(context, e)}", art = "calendar") {
                         start(Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id))
                             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin)
                             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end), "that event")
@@ -306,7 +408,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             .sortedBy { if (it.name.startsWith(q, true)) 0 else 1 }
             .take(3)
             .map { s ->
-                DrawerView.Answer(s.name, "bitlauncher settings") {
+                DrawerView.Answer(s.name, "bitlauncher settings", Group.SETTINGS, "gear") {
                     start(Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PAGE, s.page).putExtra(SettingsActivity.EXTRA_SECTION, s.section), "settings")
                 }
             }
@@ -343,7 +445,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             engine == "duck" -> "DuckDuckGo"
             else -> "Web"
         }
-        return DrawerView.Answer(if (kind == null) "Search \"$q\"" else q, if (kind == null) label else "$kind  ·  $label") {
+        return DrawerView.Answer(if (kind == null) "Search \"$q\"" else q, if (kind == null) label else "$kind  ·  $label", Group.WEB, "web") {
             val url = Uri.parse(
                 if (engine == "google") "https://www.google.com/search?q=" + Uri.encode(q) else "https://duckduckgo.com/?q=" + Uri.encode(q),
             )
@@ -372,6 +474,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             Spot("Unfolded screen", "HOME SCREEN", "UNFOLDED", "fold", "inner", "taskbar", "bigger dock", "desk clock"),
             Spot("Dock style", "HOME SCREEN", "DOCK", "shelf"),
             Spot("Icon size", "HOME SCREEN", "ICON SIZE", "bigger icons", "small icons"),
+            Spot("Day and night themes", "LOOK", "THEME", "dark mode", "light mode", "light theme", "auto theme"),
             Spot("Labels", "HOME SCREEN", "LABELS", "names"),
             Spot("Page transition", "HOME SCREEN", "PAGE TRANSITION", "cube", "dissolve", "canvas", "swipe"),
             Spot("Home clock", "HOME SCREEN", "HOME CLOCK", "clock"),
@@ -386,7 +489,7 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             Spot("Startup animation", "LOOK", "STARTUP ANIMATION", "boot"),
             Spot("Bitter Searcher", "DRAWER & SEARCH", "BITTER SEARCHER", "search", "google", "duckduckgo"),
             Spot("App drawer", "DRAWER & SEARCH", "APP DRAWER", "contacts", "drawer"),
-            Spot("Scene and time of day", "SCENE, PET & WEATHER", "SCENE", "wallpaper", "night", "railway", "prairie"),
+            Spot("Scene and time of day", "SCENE, PET & WEATHER", "SCENE", "wallpaper", "night", "prairie"),
             Spot("Weather", "SCENE, PET & WEATHER", "WEATHER", "fahrenheit", "celsius", "rain"),
             Spot("Pixel pet", "SCENE, PET & WEATHER", "PET", "cat", "dog", "dragon", "bunny"),
             Spot("Keyboard look", "KEYBOARD", "KEYBOARD LOOK", "keys"),
@@ -397,6 +500,9 @@ class BitterSearch(private val context: Context, private val done: () -> Unit) {
             Spot("Haptics", "SOUNDS & HAPTICS", "HAPTICS", "buzz", "vibrate", "vibration"),
             Spot("Notifications and pop-ups", "LOCK & NOTIFICATIONS", "NOTIFICATIONS", "popup", "pop-up", "dots"),
             Spot("Lock screen", "LOCK & NOTIFICATIONS", "LOCK SCREEN", "google", "charging"),
+            Spot("Dots per app", "LOCK & NOTIFICATIONS", "NOTIFICATIONS", "mute dots", "badge"),
+            Spot("Updates", "ACCOUNT & BACKUP", "UPDATES", "new version", "version"),
+            Spot("Crash notes", "ACCOUNT & BACKUP", "CRASH NOTES", "bug", "crash"),
             Spot("Backup", "ACCOUNT & BACKUP", "BACKUP", "restore", "export"),
             Spot("128bit account", "ACCOUNT & BACKUP", "128BIT ACCOUNT", "sign in", "family"),
         )
@@ -414,6 +520,7 @@ class SearchActivity : Activity() {
 
     private lateinit var apps: AppList
     private lateinit var drawer: DrawerView
+    private lateinit var search: BitterSearch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -436,7 +543,7 @@ class SearchActivity : Activity() {
         drawer.openedCount = { usage.count(it.key) }
         drawer.setAccent(prefs.accent)
         drawer.onOpenFirst = { open(it) }
-        val search = BitterSearch(this) { finish() }
+        search = BitterSearch(this) { finish() }
         drawer.answersFor = { q, matches -> search.answers(q, matches) }
         drawer.onPullRelease = { _, _ -> finish() }
         val title = Pixel.label(this, "BITTER SEARCHER", 10f, prefs.accent)
@@ -467,6 +574,7 @@ class SearchActivity : Activity() {
             }
         }
         setContentView(root)
+        Pixel.barIcons(window)
         apps = AppList(this, icons) {
             if (view != null) view.render() else drawer.setApps(visibleApps(prefs))
         }
@@ -499,6 +607,7 @@ class SearchActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         apps.stop()
+        search.close()
     }
 }
 
@@ -571,6 +680,7 @@ object SearchWidgets {
         val m = AppWidgetManager.getInstance(context) ?: return
         update(context, m, m.getAppWidgetIds(ComponentName(context, BitterSearchWidget::class.java)), "search")
         update(context, m, m.getAppWidgetIds(ComponentName(context, AllAppsWidget::class.java)), "apps")
+        PixelWidgets.refreshAll(context)
     }
 }
 

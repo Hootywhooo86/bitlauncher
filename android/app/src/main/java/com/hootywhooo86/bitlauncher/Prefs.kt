@@ -40,9 +40,13 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("labels", true)
         set(v) = sp.edit().putBoolean("labels", v).apply()
 
+    /** The accent to draw with: the one picked, made deeper on a light theme so it can be read. */
     var accent: Int
-        get() = sp.getInt("accent", Pixel.ACCENTS[0])
+        get() = Pixel.fit(accentPicked)
         set(v) = sp.edit().putInt("accent", v).apply()
+
+    /** The accent exactly as picked. */
+    val accentPicked: Int get() = sp.getInt("accent", Pixel.ACCENTS[0])
 
     /** Open the keyboard as soon as the app drawer opens. */
     var drawerKeyboard: Boolean
@@ -117,6 +121,32 @@ class Prefs(context: Context) {
     var theme: String
         get() = sp.getString("theme", "default")!!
         set(v) = sp.edit().putString("theme", v).apply()
+
+    /** Follow the phone's dark mode: one theme by day, another by night. */
+    var themeAuto: Boolean
+        get() = sp.getBoolean("themeAuto", false)
+        set(v) = sp.edit().putBoolean("themeAuto", v).apply()
+    var themeDay: String
+        get() = sp.getString("themeDay", "paper")!!
+        set(v) = sp.edit().putString("themeDay", v).apply()
+    var themeNight: String
+        get() = sp.getString("themeNight", null) ?: theme.takeUnless { Pixel.isLight(Pixel.themeFor(this, it).bg) } ?: "default"
+        set(v) = sp.edit().putString("themeNight", v).apply()
+
+    /** Look once a day for a newer version. */
+    var updateCheck: Boolean
+        get() = sp.getBoolean("updateCheck", true)
+        set(v) = sp.edit().putBoolean("updateCheck", v).apply()
+
+    /** Money questions in search ("20 usd in cad") may fetch the day's exchange rates. */
+    var searchMoney: Boolean
+        get() = sp.getBoolean("searchMoney", true)
+        set(v) = sp.edit().putBoolean("searchMoney", v).apply()
+
+    /** Apps ("package/user") that never show a notification dot. */
+    var dotsMuted: Set<String>
+        get() = sp.getStringSet("dotsMuted", null)?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("dotsMuted", v).apply()
 
     /** Package of the icon pack in use, or empty for the apps' own icons. */
     var iconPack: String
@@ -644,7 +674,7 @@ class Prefs(context: Context) {
         .put("fun", funJson())
         .put("iconSize", iconSize)
         .put("labels", labels)
-        .put("accent", accent)
+        .put("accent", accentPicked)
         .put("drawerKeyboard", drawerKeyboard)
         .put("animations", animations)
         .put("homeClock", homeClock)
@@ -656,6 +686,12 @@ class Prefs(context: Context) {
         .put("lockDetail", lockDetail)
         .put("hidden", JSONArray(hidden.toList()))
         .put("theme", theme)
+        .put("themeAuto", themeAuto)
+        .put("themeDay", themeDay)
+        .put("themeNight", themeNight)
+        .put("updateCheck", updateCheck)
+        .put("searchMoney", searchMoney)
+        .put("dotsMuted", JSONArray(dotsMuted.toList()))
         .put("chargeStyle", chargeStyle)
         .put("lockStyle", lockStyle)
         .put("lockWallpaper", lockWallpaper)
@@ -742,7 +778,7 @@ class Prefs(context: Context) {
     fun restore(o: JSONObject) {
         iconSize = o.optInt("iconSize", iconSize)
         labels = o.optBoolean("labels", labels)
-        accent = o.optInt("accent", accent)
+        accent = o.optInt("accent", accentPicked)
         drawerKeyboard = o.optBoolean("drawerKeyboard", drawerKeyboard)
         animations = o.optBoolean("animations", animations)
         homeClock = o.optBoolean("homeClock", homeClock)
@@ -753,6 +789,12 @@ class Prefs(context: Context) {
         lockAod = o.optString("lockAod", lockAod)
         lockDetail = o.optInt("lockDetail", lockDetail)
         theme = o.optString("theme", theme)
+        themeAuto = o.optBoolean("themeAuto", themeAuto)
+        themeDay = o.optString("themeDay", themeDay)
+        themeNight = o.optString("themeNight", themeNight)
+        updateCheck = o.optBoolean("updateCheck", updateCheck)
+        searchMoney = o.optBoolean("searchMoney", searchMoney)
+        o.optJSONArray("dotsMuted")?.let { a -> dotsMuted = (0 until a.length()).map { a.getString(it) }.toSet() }
         chargeStyle = o.optString("chargeStyle", chargeStyle)
         lockStyle = o.optString("lockStyle", lockStyle)
         lockWallpaper = o.optBoolean("lockWallpaper", lockWallpaper)

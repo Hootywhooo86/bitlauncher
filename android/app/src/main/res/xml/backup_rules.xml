@@ -2,4 +2,7 @@
 <!-- Android 11 and older. Words you typed and your own GIF keys stay on the phone. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="keyboardPrivate.xml" />
+    <exclude domain="file" path="crash-notes.txt" />
+    <exclude domain="sharedpref" path="crashes.xml" />
+    <exclude domain="sharedpref" path="updates.xml" />
 </full-backup-content>

@@ -59,8 +59,11 @@ class PixelClockView(context: Context, private val blink: Boolean) : View(contex
     /** The digits' colour (white unless something dimmer is wanted, like the always-on screen). */
     var digitColor: Int
         get() = ink.color
-        set(v) { ink.color = v; invalidate() }
-    private val shadow = Paint().apply { color = Pixel.SHADOW }
+        set(v) { ink.color = v; shadow.color = shadowFor(v); invalidate() }
+
+    /** Dark digits (a light theme) get a soft shadow; a black one would blur into them. */
+    private fun shadowFor(c: Int) = if (Pixel.isLight(c)) Pixel.SHADOW else blend(Pixel.BG, c, 0.35f)
+    private val shadow = Paint().apply { color = shadowFor(Pixel.INK) }
     private val colon = Paint()
     private var digits = intArrayOf(-1, -1, -1, -1)
     private var leading = true // hide a leading zero in 12-hour time, like a real clock face
@@ -142,7 +145,7 @@ class PixelClockView(context: Context, private val blink: Boolean) : View(contex
         val skip = !leading && digits[0] == 0
         val slot = block * (PixelGlyphs.W + 1)
         val drawn = block * PixelGlyphs.CLOCK_W - if (skip) slot else 0f
-        val left = (width - drawn) / 2f - if (skip) slot else 0f
+        val left = kotlin.math.floor((width - drawn) / 2f) - if (skip) slot else 0f // whole pixels: no seams between blocks
         val top = 0f
         var x = left
         for (i in 0..3) {
