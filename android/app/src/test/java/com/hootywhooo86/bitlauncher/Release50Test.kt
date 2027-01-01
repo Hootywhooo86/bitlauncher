@@ -333,6 +333,8 @@ class Release50Test {
         assertFalse(Updates.newer("0.50.0", "0.50.0"))
         assertFalse(Updates.newer("0.49.9", "0.50.0"))
         assertFalse(Updates.newer("nightly", "0.50.0"))
+        // Home would ask GitHub for real, and the true answer would replace this one.
+        Prefs(ctx).updateCheck = false
         Updates.found(ctx, "v99.1.0")
         val a = home(AppItem(key("a"), 0, 0)).get()
         assertTrue(says(a.window.decorView, "99.1.0 is out"))
