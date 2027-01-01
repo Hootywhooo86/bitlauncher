@@ -21,7 +21,6 @@ object LockLooks {
         Look("minimal", "Minimal", "A giant clock and one line saying what's new."),
         Look("terminal", "Terminal", "A command line: notifications as log lines, a blinking block cursor."),
         Look("desktop", "Desktop", "A retro computer desktop: each notification is a little window."),
-        Look("departures", "Departures", "A station board: when it came in, from which app, and what it says."),
     )
 
     fun hint(key: String) = when (key) {
@@ -30,7 +29,6 @@ object LockLooks {
         "pocket" -> "SWIPE UP TO POWER ON"
         "terminal" -> "> SWIPE UP TO LOG IN"
         "desktop" -> "SWIPE UP TO START"
-        "departures" -> "SWIPE UP TO BOARD"
         else -> "SWIPE UP TO UNLOCK"
     }
 

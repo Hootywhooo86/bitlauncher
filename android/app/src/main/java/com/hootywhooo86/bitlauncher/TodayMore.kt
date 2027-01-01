@@ -30,7 +30,7 @@ object TodayOrder {
     val CARDS = listOf(
         "glance" to "Day at a glance",
         "weather" to "Weather",
-        "ticket" to "Next shift or train",
+        "ticket" to "Next shift",
         "events" to "Coming up",
         "media" to "Now playing",
         "notes" to "Notes",
@@ -65,7 +65,7 @@ object Glance {
         val weather = w?.let { "${WeatherCodes.describe(it.code)} ${WeatherCodes.temp(it.tempC, prefs.fahrenheit)}" }
         val event = events.firstOrNull()?.let { "${it.title} ${CalendarSource.whenText(context, it, now)}" }
         val alarm = nextAlarm(context)?.takeIf { it > now && it - now < 12 * 3600_000L }?.let { "Alarm ${tf.format(Date(it))}" }
-        val ticket = Tickets.next(context, now)?.let { if (it.kind == "SHIFT") it.what.lowercase().replaceFirstChar { c -> c.uppercase() } else "Train ${tf.format(Date(it.at))}" }
+        val ticket = Tickets.next(context, now)?.let { it.what.lowercase().replaceFirstChar { c -> c.uppercase() } }
         return line(listOf(weather, event, alarm, ticket))
     }
 }

@@ -100,28 +100,14 @@ fun nextAlarm(context: Context): Long? = try {
 }
 
 /**
- * The ticket stub: your next shift from the shift schedule, or a train another 128bit app
- * (Railway Time) sent with SET_TICKET. Shown only when there's something real in the next 12 hours.
+ * The ticket stub: your next shift, from the shift schedule. Shown only when there's something
+ * real in the next 12 hours.
  */
 object Tickets {
-    const val ACTION_SET_TICKET = "com.hootywhooo86.bitlauncher.SET_TICKET"
     private const val WINDOW = 12 * 3_600_000L
 
-    /** (kind, what, at): kind is "SHIFT" or "TRAIN". */
+    /** (kind, what, at): kind is "SHIFT". */
     data class Ticket(val kind: String, val what: String, val at: Long)
-
-    private fun sp(context: Context) = context.getSharedPreferences("ticket", Context.MODE_PRIVATE)
-
-    fun save(context: Context, what: String, at: Long) =
-        sp(context).edit().putString("t", JSONObject().put("what", what.take(40)).put("at", at).toString()).apply()
-
-    fun clear(context: Context) = sp(context).edit().remove("t").apply()
-
-    private fun sent(context: Context): Ticket? = try {
-        sp(context).getString("t", null)?.let { JSONObject(it) }?.let { Ticket("TRAIN", it.getString("what"), it.getLong("at")) }
-    } catch (e: Exception) {
-        null
-    }
 
     /** From the shift schedule: on shift now (ending at…), or the next start within the window. */
     fun shift(prefs: Prefs, now: Long, timeText: (Long) -> String): Ticket? {
@@ -134,22 +120,10 @@ object Tickets {
         else Ticket("SHIFT", "SHIFT STARTS ${timeText(change).uppercase()}", change)
     }
 
-    /** The soonest real ticket, or null. */
+    /** The next real ticket, or null. */
     fun next(context: Context, now: Long = System.currentTimeMillis()): Ticket? {
         val fmt = android.text.format.DateFormat.getTimeFormat(context)
-        val train = sent(context)?.takeIf { it.at > now && it.at - now <= WINDOW }
-        val shift = shift(Prefs(context), now) { fmt.format(java.util.Date(it)) }
-        return listOfNotNull(train, shift).minByOrNull { it.at }
-    }
-}
-
-/** Railway Time (or any 128bit app) sets the next train: extras "what" (text) and "at" (millis). */
-class TicketReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Tickets.ACTION_SET_TICKET) return
-        val what = intent.getStringExtra("what")
-        val at = intent.getLongExtra("at", 0L)
-        if (what.isNullOrBlank() || at <= 0L) Tickets.clear(context) else Tickets.save(context, what, at)
+        return shift(Prefs(context), now) { fmt.format(java.util.Date(it)) }
     }
 }
 
@@ -284,7 +258,7 @@ class Torch(private val context: Context, private val say: (String) -> Unit = { 
     }
 }
 
-/** The ticket stub view: SHIFT or TRAIN on the stub, what and when on the ticket. */
+/** The ticket stub view: SHIFT on the stub, what and when on the ticket. */
 object TicketView {
     fun make(context: Context, t: Tickets.Ticket, accent: Int, now: Long = System.currentTimeMillis()): View {
         val stubW = Pixel.dp(context, 64f)

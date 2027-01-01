@@ -165,7 +165,7 @@ class Prefs(context: Context) {
 
         /** Pixel scene behind home (see SceneView.SCENES); "none" shows the phone's wallpaper. */
     var scene: String
-        get() = sp.getString("scene", "none")!!
+        get() = still("scene", "none", "railway", "prairie")
         set(v) = sp.edit().putString("scene", v).apply()
 
     /** "auto" follows the clock, or a held time of day (see Light.TIMES). */
@@ -305,7 +305,7 @@ class Prefs(context: Context) {
 
     // The pixel keyboard.
     var kbLook: String
-        get() = sp.getString("kbLook", "classic")!!
+        get() = still("kbLook", "classic", "rail", "classic")
         set(v) = sp.edit().putString("kbLook", v).apply()
     /** "match" follows [hapticStyle]; "android" is Android's own light tap; or one style; or off. */
     var kbHaptic: String
@@ -528,7 +528,7 @@ class Prefs(context: Context) {
 
     /** Dock style (see DockStyles.ALL). */
     var dockStyle: String
-        get() = sp.getString("dockStyle", "panel")!!
+        get() = still("dockStyle", "panel", "rail", "panel")
         set(v) = sp.edit().putString("dockStyle", v).apply()
 
     /** How home pages change (see PageTransitions.ALL). */
@@ -592,11 +592,11 @@ class Prefs(context: Context) {
 
     /** How the lock screen looks (see LockLooks.ALL). */
     var lockStyle: String
-        get() = sp.getString("lockStyle", "classic")!!
+        get() = still("lockStyle", "classic", "departures", "classic")
         set(v) = sp.edit().putString("lockStyle", v).apply()
 
     var chargeStyle: String
-        get() = sp.getString("chargeStyle", "battery")!!
+        get() = still("chargeStyle", "battery", "train", "battery")
         set(v) = sp.edit().putString("chargeStyle", v).apply()
 
         /** App ids hidden from the drawer. */
@@ -631,10 +631,13 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("appsOpened", emptySet())!!.toSet()
         set(v) = sp.edit().putStringSet("appsOpened", v).apply()
 
+    /** A saved choice, or its stand-in if it was the one look that's [gone] (0.51 took the railway ones out). */
+    private fun still(key: String, default: String, gone: String, now: String): String =
+        (sp.getString(key, default) ?: default).let { if (it == gone) now else it }
+
     fun stat(name: String): Int = sp.getInt("stat_$name", 0)
     fun setStat(name: String, v: Int) = sp.edit().putInt("stat_$name", v).apply()
 
-    /** The gold train from the cheat code. */
     /** Which pet (Pets.ALL key) and which coat. */
     var petKind: String
         get() = sp.getString("petKind", "cat") ?: "cat"
@@ -643,9 +646,10 @@ class Prefs(context: Context) {
         get() = sp.getString("petCoat", "") ?: ""
         set(v) = sp.edit().putString("petCoat", v).apply()
 
-    var goldTrain: Boolean
-        get() = sp.getBoolean("goldTrain", false)
-        set(v) = sp.edit().putBoolean("goldTrain", v).apply()
+    /** The cheat code's prize: a solid gold pet. */
+    var goldPet: Boolean
+        get() = sp.getBoolean("goldPet", false)
+        set(v) = sp.edit().putBoolean("goldPet", v).apply()
 
     /** The last day (yyyyDDD) a daily surprise showed. */
     var surpriseDay: Int
@@ -656,7 +660,7 @@ class Prefs(context: Context) {
         put("toggles", JSONObject().apply { for (t in Toggles.ALL) put(t.key, toggle(t.key, t.default)) })
         put("trophies", JSONArray(trophies.toList()))
         put("stats", JSONObject().apply { for (k in sp.all.keys) if (k.startsWith("stat_")) put(k.removePrefix("stat_"), sp.getInt(k, 0)) })
-        put("goldTrain", goldTrain)
+        put("goldPet", goldPet)
         put("petKind", petKind)
         put("petCoat", petCoat)
     }
@@ -665,7 +669,7 @@ class Prefs(context: Context) {
         o.optJSONObject("toggles")?.let { t -> for (k in t.keys()) setToggle(k, t.getBoolean(k)) }
         o.optJSONArray("trophies")?.let { a -> trophies = (0 until a.length()).map { a.getString(it) }.toSet() }
         o.optJSONObject("stats")?.let { st -> for (k in st.keys()) setStat(k, st.getInt(k)) }
-        goldTrain = o.optBoolean("goldTrain", goldTrain)
+        goldPet = o.optBoolean("goldPet", goldPet)
         petKind = o.optString("petKind", petKind)
         petCoat = o.optString("petCoat", petCoat)
     }

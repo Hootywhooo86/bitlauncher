@@ -182,10 +182,9 @@ class KeyboardTest {
 
     @Test
     fun everyLookDrawsAndTheSheetIsSaved() {
-        assertEquals(13, KeyboardLooks.ALL.size)
+        assertEquals(12, KeyboardLooks.ALL.size)
         // "Match my dock" follows the dock, falling back to Classic for docks with no keyboard.
         assertEquals("wood", KeyboardLooks.resolve("dock", "wood"))
-        assertEquals("rail", KeyboardLooks.resolve("dock", "rail"))
         assertEquals("classic", KeyboardLooks.resolve("dock", "panel"))
         assertEquals("ember", KeyboardLooks.resolve("ember", "wood"))
         val prefs = Prefs(ctx)

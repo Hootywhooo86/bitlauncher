@@ -929,7 +929,7 @@ class SettingsActivity : Activity() {
 
     private fun shiftSection(accent: Int) {
         section("SHIFT MODE")
-        body.addView(note("A second layout for work. Switch by holding empty space on home, on a schedule, or let Railtime switch it when you go on and off duty. Work starts as a copy of Home."))
+        body.addView(note("A second layout for work. Switch by holding empty space on home, or on a schedule. Work starts as a copy of Home."))
         body.addView(note(if (prefs.mode == Shift.WORK) "Showing: Work layout." else "Showing: Home layout."))
         body.addView(Pixel.label(this, "SCHEDULE", 9f, Pixel.MUTED).apply { setPadding(0, Pixel.dpi(context, 8), 0, Pixel.dpi(context, 6)) })
         row(listOf(
@@ -1340,7 +1340,7 @@ class SettingsActivity : Activity() {
 
         body.addView(Pixel.label(this, "FUN", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         for (t in Toggles.FUN.filter { !it.sound }) toggleRow(t.title, t.about, Toggles.on(prefs, t.key)) { v -> changed { prefs.setToggle(t.key, v) } }
-        if (prefs.goldTrain) toggleRow("Gold train", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldTrain = v } }
+        if (prefs.goldPet) toggleRow("Gold pet", "From the cheat code. Enter it again, or turn it off here.", true) { v -> changed { prefs.goldPet = v } }
         body.addView(Pixel.label(this, "EVERYTHING ELSE", 9f, accent).apply { setPadding(0, Pixel.dpi(context, 14), 0, Pixel.dpi(context, 4)) })
         fun simple(title: String, on: Boolean, set: (Boolean) -> Unit) = toggleRow(title, null, on) { v -> changed { set(v) } }
         fun elsewhere(title: String, on: Boolean, where: String, off: () -> Unit) =
@@ -1412,7 +1412,7 @@ class SettingsActivity : Activity() {
 
     private fun trophiesSection() {
         section("TROPHIES")
-        val got = prefs.trophies
+        val got = prefs.trophies.filter { id -> Trophies.ALL.any { it.id == id } }
         body.addView(note("${got.size} of ${Trophies.ALL.size}. Earned on this phone, kept in your backup." + if (!Toggles.on(prefs, Toggles.TROPHIES)) " Achievements are off, so no new ones for now." else ""))
         for (t in Trophies.ALL) {
             val earned = t.id in got

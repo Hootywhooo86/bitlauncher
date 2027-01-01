@@ -104,8 +104,8 @@ class UnlockAndWallpaperTest {
 
     @Test
     fun lockWallpaperIsAFullSizePixelSceneThatChangesWithTheNight() {
-        val day = LockWallpaper.render("railway", 1080, 2400, Light.fixed("day")!!, null)
-        val night = LockWallpaper.render("railway", 1080, 2400, Light.fixed("night")!!, null)
+        val day = LockWallpaper.render("prairie", 1080, 2400, Light.fixed("day")!!, null)
+        val night = LockWallpaper.render("prairie", 1080, 2400, Light.fixed("night")!!, null)
         assertEquals(1080, day.width)
         assertEquals(2400, day.height)
         // The sky at the top is much darker at night.
@@ -114,7 +114,7 @@ class UnlockAndWallpaperTest {
         System.getenv("SHOT_DIR")?.let { dir ->
             java.io.File(dir, "lock-wallpaper.png").outputStream().use { night.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
-        val prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).apply { scene = "railway"; sceneTime = "night" }
+        val prefs = Prefs(org.robolectric.RuntimeEnvironment.getApplication()).apply { scene = "prairie"; sceneTime = "night" }
         val a = LockWallpaper.key(prefs, Light.fixed("night")!!, null)
         prefs.sceneTime = "day"
         assertTrue(a != LockWallpaper.key(prefs, Light.fixed("day")!!, null))
@@ -152,25 +152,33 @@ class LockExtrasTest {
     fun ticketsShowOnlyRealThingsInTheNextTwelveHours() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val now = System.currentTimeMillis()
-        Tickets.clear(ctx)
-        Prefs(ctx).shiftSchedule = false
+        val prefs = Prefs(ctx)
+        prefs.shiftSchedule = false
         assertEquals("nothing seeded", null, Tickets.next(ctx, now))
-        // Railway Time sends a train.
-        TicketReceiver().onReceive(ctx, android.content.Intent(Tickets.ACTION_SET_TICKET).putExtra("what", "08:42 to Union").putExtra("at", now + 40 * 60_000L))
+        // On shift all day, every day: the ticket says when it ends.
+        onShift(prefs, now)
         val t = Tickets.next(ctx, now)!!
-        assertEquals("TRAIN", t.kind)
-        assertEquals("08:42 to Union", t.what)
-        assertEquals(null, Tickets.next(ctx, now + 41 * 60_000L))
-        // An empty send clears it.
-        TicketReceiver().onReceive(ctx, android.content.Intent(Tickets.ACTION_SET_TICKET))
-        assertEquals(null, Tickets.next(ctx, now))
+        assertEquals("SHIFT", t.kind)
+        assertTrue(t.what, t.what.startsWith("ON SHIFT"))
+        assertTrue(t.at - now in 1..12 * 3_600_000L)
+        prefs.shiftSchedule = false
+    }
+
+    /** A shift from an hour ago to two hours from now. */
+    private fun onShift(prefs: Prefs, now: Long) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        prefs.shiftDays = (1..7).toSet()
+        prefs.shiftStart = (m + 1380) % 1440
+        prefs.shiftEnd = (m + 120) % 1440
+        prefs.shiftSchedule = true
     }
 
     @Test
     fun cornerButtonsAndTicketOnTheLockScreen() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val now = System.currentTimeMillis()
-        Tickets.save(ctx, "08:42 to Union", now + 30 * 60_000L)
+        onShift(Prefs(ctx), now)
         val lock = Robolectric.buildActivity(LockActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         val root = lock.window.decorView
@@ -181,9 +189,9 @@ class LockExtrasTest {
         }
         assertEquals(2, all(root).count { it is CornerButton })
         val texts = all(root).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
-        assertTrue(texts.contains("TRAIN"))
-        assertTrue(texts.contains("08:42 TO UNION"))
-        Tickets.clear(ctx)
+        assertTrue(texts.contains("SHIFT"))
+        assertTrue(texts.any { it.startsWith("ON SHIFT") })
+        Prefs(ctx).shiftSchedule = false
     }
 }
 

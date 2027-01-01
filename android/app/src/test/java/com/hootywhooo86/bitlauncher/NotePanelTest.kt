@@ -205,14 +205,14 @@ class NotePanelTest {
         val restored = Prefs(ctx).apply { sceneTime = "auto"; restore(prefs.toJson().put("sceneTime", "night")) }
         assertEquals("night", restored.sceneTime)
 
-        // Railway at night, whatever the clock says.
-        val scene = SceneView(ctx).apply { scene = "railway"; timeOfDay = "night" }
+        // Prairie at night, whatever the clock says.
+        val scene = SceneView(ctx).apply { scene = "prairie"; timeOfDay = "night" }
         scene.measure(View.MeasureSpec.makeMeasureSpec(1233, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2673, View.MeasureSpec.EXACTLY))
         scene.layout(0, 0, 1233, 2673)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         Thread.sleep(1500)
         idle()
-        shoot(scene, "railway-night.png")
+        shoot(scene, "prairie-night.png")
         prefs.sceneTime = "auto"
     }
 }

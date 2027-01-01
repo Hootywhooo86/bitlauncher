@@ -71,7 +71,7 @@ class LockScreenTest {
     @Test
     fun chargingShowsTheAnimationAndUnpluggingHidesIt() {
         val ctx = RuntimeEnvironment.getApplication()
-        Prefs(ctx).chargeStyle = "train"
+        Prefs(ctx).chargeStyle = "potion"
         fun battery(plugged: Boolean) = android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED)
             .putExtra(android.os.BatteryManager.EXTRA_PLUGGED, if (plugged) android.os.BatteryManager.BATTERY_PLUGGED_USB else 0)
             .putExtra(android.os.BatteryManager.EXTRA_LEVEL, 64)

@@ -296,7 +296,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
             val cached = if (prefs.weather) WeatherClient(this).cached() else null
             root.addView(SceneView(this).apply {
                 scene = prefs.scene
-                this.accent = prefs.lockAccentOrHome
                 timeOfDay = prefs.sceneTime
                 sunrise = cached?.sunrise
                 sunset = cached?.sunset
@@ -349,12 +348,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
                 gravity = Gravity.START
                 setPadding(Pixel.dpi(context, 24), 0, 0, Pixel.dpi(context, 16))
             }, LinearLayout.LayoutParams(-1, -2))
-            "departures" -> col1.addView(Pixel.label(this, "DEPARTURES", 12f, Pixel.BG).apply {
-                gravity = Gravity.CENTER
-                val p = Pixel.dpi(context, 8)
-                setPadding(p, p, p, p)
-                setBackgroundColor(accent)
-            }, LinearLayout.LayoutParams(listW, -2).apply { bottomMargin = Pixel.dpi(this@LockScreen, 18) })
             "arcade" -> col1.addView(Pixel.label(this, "PLAYER 1", 12f, accent).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, Pixel.dpi(context, 28))
@@ -648,7 +641,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, Pixel.dpi(context, 12))
         })
-        if (look == "departures") list.addView(boardRow("TIME", "FROM", "MESSAGE", Pixel.MUTED, Pixel.MUTED, null, false))
         val max = when (look) {
             "rpg" -> 3
             "pocket" -> 4
@@ -676,7 +668,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
                 setPadding(0, Pixel.dpi(context, 8), 0, 0)
             })
         }
-        if (look == "departures" && lines.isEmpty()) list.addView(boardRow("--:--", "NO MESSAGES", "", Pixel.MUTED, Pixel.MUTED, null, false))
         if (look == "terminal") {
             // The prompt, waiting.
             list.addView(LinearLayout(this).apply {
@@ -697,12 +688,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
             "pocket" -> lcdRow(line, appName, accent)
             "terminal" -> termRow(line, appName, accent)
             "desktop" -> windowRow(line, appName, accent)
-            "departures" -> boardRow(
-                if (line.posted > 0) android.text.format.DateFormat.getTimeFormat(this).format(Date(line.posted)) else "--:--",
-                appName.uppercase() + if (line.count > 1) " x${line.count}" else "",
-                listOfNotNull(line.title, line.text).joinToString(": "),
-                accent, Pixel.INK, line, index % 2 == 0,
-            )
             else -> cardRow(line, appName, accent)
         }
         if (animate && Pixel.motion(this)) {
@@ -830,25 +815,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
             setPadding(p, p, p, p)
         }, LinearLayout.LayoutParams(-1, -2))
     }
-
-    /** One line of the departure board. [line] null for the header. */
-    private fun boardRow(time: String, from: String, message: String, timeColor: Int, fromColor: Int, line: LockLine?, shaded: Boolean): View =
-        LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-            val p = Pixel.dpi(context, 7)
-            setPadding(p, p, p, p)
-            if (shaded) setBackgroundColor(withAlpha(Pixel.PANEL, 230))
-            if (line != null) {
-                isClickable = true
-                setOnClickListener { tapped(line) }
-            }
-            addView(Pixel.label(context, time.uppercase(), 10f, timeColor), LinearLayout.LayoutParams(Pixel.dpi(context, 72), -2))
-            addView(Pixel.label(context, from.take(14), 10f, fromColor).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(plain(message, if (line == null) Pixel.MUTED else Pixel.INK, if (line == null) 10f else 13f, 1).apply {
-                if (line == null) typeface = Pixel.font(context)
-            }, LinearLayout.LayoutParams(0, -2, 1.4f))
-        }
 
     /** A line on the little LCD: sprite, app, and words, no cards. */
     private fun lcdRow(line: LockLine, appName: String, accent: Int): View = LinearLayout(this).apply {
@@ -1037,7 +1003,7 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
     }
 
     /** Looks whose notifications are lines rather than boxes. */
-    private val FLAT = setOf("arcade", "terminal", "departures", "pocket")
+    private val FLAT = setOf("arcade", "terminal", "pocket")
 
     /** A button in the look's own style. */
     private fun actionButton(label: String, accent: Int, onClick: () -> Unit): View = when (look) {
@@ -1054,7 +1020,7 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
             isClickable = true
             setOnClickListener { onClick() }
         }
-        "departures", "desktop" -> Pixel.label(this, label, 10f, Pixel.BG).apply {
+        "desktop" -> Pixel.label(this, label, 10f, Pixel.BG).apply {
             setBackgroundColor(accent)
             val p = Pixel.dpi(context, 10)
             setPadding(p, p, p, p)
@@ -1123,15 +1089,6 @@ class LockScreen(base: Context, private val host: LockHost) : android.content.Co
                     setPadding(p, p, p, p)
                     visibility = if (n.text == null) View.GONE else View.VISIBLE
                 }, LinearLayout.LayoutParams(-1, -2))
-            }
-            "departures" -> LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                val p = Pixel.dpi(context, 7)
-                setPadding(p, p, p, p)
-                if (index % 2 == 0) setBackgroundColor(withAlpha(Pixel.PANEL, 230))
-                val time = if (n.posted > 0) android.text.format.DateFormat.getTimeFormat(context).format(Date(n.posted)) else "--:--"
-                addView(Pixel.label(context, time.uppercase(), 10f, accent), LinearLayout.LayoutParams(Pixel.dpi(context, 72), -2))
-                addView(plain(listOfNotNull(title, n.text).joinToString(": "), Pixel.INK, 13f, 2), LinearLayout.LayoutParams(0, -2, 1f))
             }
             else -> LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

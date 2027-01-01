@@ -280,15 +280,14 @@ object KeyboardLooks {
         Look("ember", "Ember", "Glowing orange on charcoal, warm for night typing."),
         Look("wood", "Wooden", "Warm wooden keys with a lit top edge, like the wooden shelf dock."),
         Look("glass", "Glass", "Dark see-through panes with a bright rim, like the glass shelf dock."),
-        Look("rail", "Railway", "Sleeper-brown keys on grey ballast, steel letters and a signal-red Enter."),
-        Look("dock", "Match my dock", "Follows your dock style. Wooden, glass, railway and cartridge docks get their keyboard; the others get Classic."),
+        Look("dock", "Match my dock", "Follows your dock style. Wooden, glass and cartridge docks get their keyboard; the others get Classic."),
         Look("custom", "Your colours", "Pick the background, keys, letters, special keys and Enter yourself."),
     )
 
     /** The look to draw for the chosen [key]: "Match my dock" turns into the dock's own look. */
     fun resolve(key: String, dockStyle: String): String =
         if (key != "dock") key else when (dockStyle) {
-            "wood", "glass", "rail", "cartridge" -> dockStyle
+            "wood", "glass", "cartridge" -> dockStyle
             else -> "classic"
         }
 
@@ -323,8 +322,6 @@ object KeyboardLooks {
             0xFFE8B84A.toInt(), 0xFF3A2410.toInt(), 0xFF2A1A0C.toInt(), bevel = 0x66FFE2B8)
         "glass" -> Palette(0xFF101826.toInt(), 0xFF1E2A3C.toInt(), 0xFFE6F0FF.toInt(), 0xFF172234.toInt(), 0xFFAFC4E0.toInt(),
             accent, onColour(accent), 0xFF060A12.toInt(), border = 0x80C8DCFF.toInt(), bevel = 0x40FFFFFF)
-        "rail" -> Palette(0xFF3A3632.toInt(), 0xFF5E3B20.toInt(), 0xFFDCDAD4.toInt(), 0xFF4A3018.toInt(), 0xFFB4B2AC.toInt(),
-            0xFFC0392B.toInt(), 0xFFFFFFFF.toInt(), 0xFF1E1C1A.toInt(), border = 0xFF8C8C94.toInt())
         "arcade" -> Palette(0xFF06060C.toInt(), 0xFF12121E.toInt(), accent, 0xFF0C0C16.toInt(), 0xFFB8B8D0.toInt(),
             accent, onColour(accent), 0xFF000000.toInt(), border = accent)
         else -> Palette(Pixel.BG, Pixel.PANEL, Pixel.INK, blend(Pixel.PANEL, Pixel.BG, 0.55f), Pixel.INK,

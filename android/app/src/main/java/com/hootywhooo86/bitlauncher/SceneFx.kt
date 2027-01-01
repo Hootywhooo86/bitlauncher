@@ -93,7 +93,7 @@ class SceneFx {
         if (!visitorsOn || visitor != null) return false
         val choices = buildList {
             if (night) { add(Kind.STAR); add(Kind.PLANE) }
-            if (dawn && scene in setOf("railway", "prairie", "rockies")) add(Kind.DEER)
+            if (dawn && scene in setOf("prairie", "rockies")) add(Kind.DEER)
         }
         if (choices.isEmpty()) return false
         send(choices[rnd.nextInt(choices.size)])
@@ -367,7 +367,7 @@ class SceneFx {
 
 /** Which surprise a day brings, and from what hour. Seeded by the date, so it's the same all day. */
 object Surprises {
-    val KINDS = listOf("balloon", "kite", "ufo", "train")
+    val KINDS = listOf("balloon", "kite", "ufo")
 
     fun forDay(day: Int): String = KINDS[((day * 2654435761L) ushr 7).toInt().let { if (it < 0) -it else it } % KINDS.size]
 

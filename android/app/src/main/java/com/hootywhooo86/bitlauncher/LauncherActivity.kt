@@ -1660,13 +1660,11 @@ class LauncherActivity : Activity() {
         val key = prefs.scene
         scene.visibility = if (key == "none") View.GONE else View.VISIBLE
         scene.scene = key
-        scene.accent = prefs.accent
         scene.timeOfDay = prefs.sceneTime
         scene.seasons = prefs.sceneSeasons
         scene.visitors = prefs.sceneVisitors
         scene.weatherEvents = Toggles.on(prefs, Toggles.WEATHER_EVENTS)
         scene.surprises = Toggles.on(prefs, Toggles.SURPRISE)
-        scene.goldTrain = prefs.goldTrain
         dock.look.snow = prefs.sceneSeasons && Seasons.now() == Seasons.WINTER
         LockWallpaper.sync(this)
     }
@@ -1868,7 +1866,7 @@ class LauncherActivity : Activity() {
             widgetForToday = true
             showWidgetPicker()
         }, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = Pixel.dpi(this@LauncherActivity, 4) })
-        if (stored.isEmpty()) cards.addView(Pixel.label(this, "PUT RAILTIME, FIT OR ANY WIDGET HERE", 9f, Pixel.MUTED).apply {
+        if (stored.isEmpty()) cards.addView(Pixel.label(this, "PUT ANY WIDGET HERE", 9f, Pixel.MUTED).apply {
             gravity = Gravity.CENTER
             setPadding(0, Pixel.dpi(context, 10), 0, 0)
         })
@@ -3095,7 +3093,7 @@ class LauncherActivity : Activity() {
         val night = scene.isNightNow
         pet.visibility = if (Toggles.on(prefs, Toggles.PET)) View.VISIBLE else View.GONE
         pet.kind = Pets.kind(prefs.petKind)
-        pet.coat = Pets.coat(pet.kind, prefs.petCoat)
+        pet.coat = Pets.worn(pet.kind, prefs)
         pet.hopsApps = Toggles.on(prefs, Toggles.PET_HOPS)
         pet.night = night
         val loop = if (Toggles.on(prefs, Toggles.AMBIENCE) && Popups.homeShowing && !attracting)
@@ -3154,15 +3152,6 @@ class LauncherActivity : Activity() {
     private fun sceneEvent(e: String) {
         Trophies.sceneEvent(this, e)
         when (e) {
-            "train" -> {
-                if (::pet.isInitialized) pet.watch()
-                if (prefs.scene == "railway" && Popups.homeShowing) {
-                    if (Toggles.on(prefs, Toggles.ANNOUNCER) && Sounds.play(this, "sfx_station", Toggles.ANNOUNCER, 0.5f)) {
-                        val lines = listOf("voice_announce1", "voice_announce2", "voice_announce3").filter { Sounds.res(this, it) != 0 }
-                        if (lines.isNotEmpty()) root.postDelayed({ Sounds.play(this, lines.random(), Toggles.ANNOUNCER, 0.7f) }, 2400)
-                    } else Sounds.play(this, "sfx_horn", Toggles.AMBIENCE, 0.3f)
-                }
-            }
             "star" -> if (::pet.isInitialized) pet.chase()
         }
     }
@@ -3198,7 +3187,6 @@ class LauncherActivity : Activity() {
         override fun run() {
             if (!attracting) return
             scene.timeOfDay = listOf("dawn", "day", "dusk", "night")[attractStep % 4]
-            if (attractStep % 2 == 0) scene.startTrain()
             scene.maybeVisit(1)
             attractStep++
             root.postDelayed(this, 7000)
@@ -3330,12 +3318,11 @@ class LauncherActivity : Activity() {
     }
 
     private fun cheatUnlocked() {
-        prefs.goldTrain = !prefs.goldTrain
-        scene.goldTrain = prefs.goldTrain
+        prefs.goldPet = !prefs.goldPet
+        updateFun()
         Sounds.play(this, "sfx_cheat", volume = 0.7f)
         Trophies.earn(this, "cheater")
-        Pixel.say(this, if (prefs.goldTrain) "Cheat on: gold train." else "Cheat off: the gold train goes back to the yard.")
-        if (prefs.goldTrain && prefs.scene == "railway") scene.startTrain()
+        Pixel.say(this, if (!prefs.goldPet) "Cheat off: your pet is its old self." else if (Toggles.on(prefs, Toggles.PET)) "Cheat on: solid gold pet." else "Cheat on: solid gold pet. Turn the pet on to see it.")
     }
 
     // The morning brief: hold the clock.

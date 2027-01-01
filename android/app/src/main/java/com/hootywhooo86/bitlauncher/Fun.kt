@@ -21,7 +21,6 @@ object Toggles {
     const val QUIET_ON_SILENT = "quietOnSilent"
     const val UI_SOUNDS = "uiSounds"
     const val VOICE = "voice"
-    const val ANNOUNCER = "announcer"
     const val AMBIENCE = "ambience"
     const val BRIEF = "brief"
     const val PET = "pet"
@@ -44,19 +43,18 @@ object Toggles {
     val FUN = listOf(
         Toggle(UI_SOUNDS, "Interface sounds", "Soft 8-bit blips for the drawer, launching, pages, the split-flap clock and unlocking.", false, sound = true),
         Toggle(VOICE, "Player 1 voice", "\"Player one, ready\" when you unlock, \"Low HP\" at 15% battery, \"Fully charged\" on the lock screen.", false, sound = true),
-        Toggle(ANNOUNCER, "Station announcer", "On the Railway scene, a station chime and announcement when a train comes through.", false, sound = true),
-        Toggle(AMBIENCE, "Scene sounds", "Quiet loops behind home: crickets on summer nights, rain in the rain, wind in the Rockies, a distant horn, a wolf at full moon.", false, sound = true),
+        Toggle(AMBIENCE, "Scene sounds", "Quiet loops behind home: crickets on summer nights, rain in the rain, wind in the Rockies, a wolf at full moon.", false, sound = true),
         Toggle(BRIEF, "Morning brief", "Hold the home clock to hear the time, the weather and what's next, in your phone's own voice.", true),
-        Toggle(PET, "Pixel pet", "A cat, dog, dragon or bunny that lives on your dock. It naps at night, chases shooting stars and watches trains. Tap it. Pick one under PET.", true),
+        Toggle(PET, "Pixel pet", "A cat, dog, dragon or bunny that lives on your dock. It naps at night and chases shooting stars. Tap it. Pick one under PET.", true),
         Toggle(PET_HOPS, "Pet plays with apps", "The pet jumps from app to app along the dock and plays with each one: a paw, a sniff, a nibble, a puff of fire.", true),
         Toggle(PET_VISITS, "Pet checks notifications", "When an app on the dock gets a notification, the pet goes over to it.", true),
-        Toggle(TROPHIES, "Achievements", "Pixel trophies for little things: seeing the deer, staying up late, spotting 100 trains. All on this phone, nothing to grind.", true),
+        Toggle(TROPHIES, "Achievements", "Pixel trophies for little things: seeing the deer, staying up late, catching a shooting star. All on this phone, nothing to grind.", true),
         Toggle(CHEATS, "Cheat codes", "Swipe on the home clock: up, up, down, down, left, right, left, right, then tap twice.", true),
         Toggle(CARTRIDGE, "Cartridge launch", "Apps from the dock slot in like a game cartridge before they open. Quicker than a blink.", true),
         Toggle(ATTRACT, "Attract mode", "Left on home while charging, the scene plays itself like an arcade machine waiting for a player. Any touch ends it.", true),
         Toggle(BOSS, "Boss fight to uninstall", "Uninstalling an app from home turns it into a boss to defeat first. Android still asks to confirm.", true),
         Toggle(WEATHER_EVENTS, "Weather events", "A rainbow after rain, lightning bolts in storms, a full moon with a wolf on the hill.", true),
-        Toggle(SURPRISE, "Daily surprise", "One small thing each day in the scene: a balloon, a UFO, a kite, a rainbow train.", true),
+        Toggle(SURPRISE, "Daily surprise", "One small thing each day in the scene: a balloon, a UFO or a kite.", true),
     )
 
     val ALL get() = SOUND_MASTER + FUN
@@ -226,8 +224,6 @@ object Trophies {
     data class Trophy(val id: String, val name: String, val how: String)
 
     val ALL = listOf(
-        Trophy("first_train", "ALL ABOARD", "See a train go by."),
-        Trophy("trainspotter", "TRAINSPOTTER", "See 100 trains."),
         Trophy("night_owl", "NIGHT OWL", "Visit home between midnight and 4 am."),
         Trophy("early_bird", "EARLY BIRD", "Visit home between 5 and 6 am."),
         Trophy("wish", "MAKE A WISH", "Catch a shooting star."),
@@ -273,10 +269,6 @@ object Trophies {
     /** Something happened in the scene: count it and hand out what it earns. */
     fun sceneEvent(context: Context, event: String) {
         when (event) {
-            "train" -> {
-                earn(context, "first_train")
-                if (count(context, "trains") >= 100) earn(context, "trainspotter")
-            }
             "star" -> earn(context, "wish")
             "deer" -> earn(context, "deer")
             "plane" -> earn(context, "plane")

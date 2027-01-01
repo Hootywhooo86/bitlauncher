@@ -242,7 +242,7 @@
                 android:resource="@xml/lock_service" />
         </service>
 
-        <!-- Shift mode: a 128bit app (Railtime) can switch between your Home and Work layouts. -->
+        <!-- Shift mode: another 128bit app can switch between your Home and Work layouts. -->
         <receiver
             android:name=".ShiftReceiver"
             android:exported="true">
@@ -256,15 +256,6 @@
             android:name=".FamilyThemeProvider"
             android:authorities="com.hootywhooo86.bitlauncher.theme"
             android:exported="true" />
-
-        <!-- Railway Time (or another 128bit app) sets the next train for the ticket stub. Display only. -->
-        <receiver
-            android:name=".TicketReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.hootywhooo86.bitlauncher.SET_TICKET" />
-            </intent-filter>
-        </receiver>
 
         <!-- "Add to home screen" from other apps: pinned shortcuts and widgets. Asks first. -->
         <activity

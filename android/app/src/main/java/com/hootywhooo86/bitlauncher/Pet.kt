@@ -303,7 +303,14 @@ object Pets {
     )
 
     fun kind(key: String): Kind = ALL.firstOrNull { it.key == key } ?: ALL[0]
-    fun coat(kind: Kind, key: String): Coat = kind.coats.firstOrNull { it.key == key } ?: kind.coats[0]
+    fun coat(kind: Kind, key: String): Coat = if (key == GOLD) gold(kind) else kind.coats.firstOrNull { it.key == key } ?: kind.coats[0]
+
+    /** The cheat code's prize, worn over whichever coat you picked. */
+    const val GOLD = "gold"
+    private fun gold(kind: Kind) = Coat(GOLD, "Gold", kind.coats[0].colors + mapOf('b' to 0xFFF2C14E.toInt(), 'h' to 0xFFFFF0A8.toInt(), 's' to 0xFFB8791A.toInt()))
+
+    /** The coat it's wearing now. */
+    fun worn(kind: Kind, prefs: Prefs): Coat = coat(kind, if (prefs.goldPet) GOLD else prefs.petCoat)
 
     /** One pose, its bottom-left at ([left], [bottom]), one sprite pixel = [u]. */
     // Each pose is drawn once into a tiny bitmap (one pixel per sprite pixel) and then just
@@ -350,7 +357,7 @@ class PetPreview(context: Context, val kind: Pets.Kind, val coat: Pets.Coat) : V
 }
 
 /**
- * The pet that lives on the dock. It wanders, sits, naps at night, watches trains and chases
+ * The pet that lives on the dock. It wanders, sits, naps at night and chases
  * shooting stars, and it jumps from app to app along the dock, playing with each one it lands
  * on: the icon squashes, wiggles or (with the dragon) gets a puff of fire. When an app on the
  * dock gets a notification, it goes over to that one. Tap it for a heart.
@@ -359,7 +366,7 @@ class PetPreview(context: Context, val kind: Pets.Kind, val coat: Pets.Coat) : V
  * only while it's moving, so a sitting or sleeping pet costs nothing.
  */
 class PetView(context: Context) : View(context) {
-    enum class Mood { SIT, WALK, SLEEP, HOP, WATCH, JUMP, PLAY }
+    enum class Mood { SIT, WALK, SLEEP, HOP, JUMP, PLAY }
 
     var kind: Pets.Kind = Pets.ALL[0]
         set(v) { if (field !== v) { field = v; coat = Pets.coat(v, coat.key); clampX(); invalidate() } }
@@ -556,13 +563,6 @@ class PetView(context: Context) : View(context) {
         mood = Mood.HOP
         hopT = 0f
         startTicking()
-    }
-
-    /** A train is coming: sit and watch it. */
-    fun watch() {
-        if (mood == Mood.SLEEP || mood == Mood.JUMP) return
-        settle(Mood.WATCH)
-        facingRight = false
     }
 
     /** A shooting star: dash after it. */

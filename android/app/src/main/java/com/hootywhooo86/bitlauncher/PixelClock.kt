@@ -168,7 +168,7 @@ class PixelClockView(context: Context, private val blink: Boolean) : View(contex
     private val card = Paint()
 
     /**
-     * A split-flap card, like a station departure board: a dark card with a hinge across the
+     * A split-flap card, like an old flip clock: a dark card with a hinge across the
      * middle. When the digit changes, the top flap falls: the old digit squashes to the hinge,
      * then the new one unfolds from it.
      */

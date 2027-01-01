@@ -44,40 +44,40 @@ class FunTest {
     fun soundsAreOffAndTheRestOnUntilYouSayOtherwise() {
         val prefs = Prefs(ctx)
         for (t in Toggles.FUN) assertEquals(t.title, !t.sound, Toggles.on(prefs, t.key))
-        assertEquals(15, Toggles.FUN.size)
+        assertEquals(14, Toggles.FUN.size)
         assertEquals("keys are unique", Toggles.FUN.size, Toggles.FUN.map { it.key }.toSet().size)
     }
 
     @Test
-    fun togglesTrophiesAndTheGoldTrainSurviveABackup() {
+    fun togglesTrophiesAndTheGoldPetSurviveABackup() {
         val prefs = Prefs(ctx)
         prefs.setToggle(Toggles.PET, false)
         prefs.setToggle(Toggles.UI_SOUNDS, true)
         prefs.trophies = setOf("deer", "wish")
-        prefs.setStat("trains", 42)
-        prefs.goldTrain = true
+        prefs.setStat("surprises", 42)
+        prefs.goldPet = true
         val json = prefs.toJson()
         prefs.setToggle(Toggles.PET, true)
         prefs.setToggle(Toggles.UI_SOUNDS, false)
         prefs.trophies = emptySet()
-        prefs.setStat("trains", 0)
-        prefs.goldTrain = false
+        prefs.setStat("surprises", 0)
+        prefs.goldPet = false
         prefs.restore(json)
         assertFalse(Toggles.on(prefs, Toggles.PET))
         assertTrue(Toggles.on(prefs, Toggles.UI_SOUNDS))
         assertEquals(setOf("deer", "wish"), prefs.trophies)
-        assertEquals(42, prefs.stat("trains"))
-        assertTrue(prefs.goldTrain)
+        assertEquals(42, prefs.stat("surprises"))
+        assertTrue(prefs.goldPet)
     }
 
     @Test
     fun everySoundTheCodeAsksForIsBundled() {
         val names = listOf(
             "sfx_drawer", "sfx_launch", "sfx_page", "sfx_flap", "sfx_unlock", "sfx_trophy", "sfx_cheat", "sfx_cartridge",
-            "sfx_hit", "sfx_defeat", "sfx_meow", "sfx_woof", "sfx_roar", "sfx_squeak", "sfx_station", "sfx_horn", "sfx_howl",
+            "sfx_hit", "sfx_defeat", "sfx_meow", "sfx_woof", "sfx_roar", "sfx_squeak", "sfx_howl",
             "chime_coin", "chime_heart", "chime_oneup", "chime_bell",
             "amb_crickets", "amb_rain", "amb_wind",
-            "voice_ready", "voice_lowhp", "voice_charged", "voice_announce1", "voice_announce2", "voice_announce3",
+            "voice_ready", "voice_lowhp", "voice_charged",
         )
         for (n in names) assertNotEquals(n, 0, Sounds.res(ctx, n))
     }
@@ -194,15 +194,15 @@ class FunTest {
             assertTrue(Trophies.earn(ctx, "deer"))
             assertFalse(Trophies.earn(ctx, "deer"))
             assertFalse("no such trophy", Trophies.earn(ctx, "nope"))
-            repeat(99) { Trophies.sceneEvent(ctx, "train") }
-            assertFalse(Trophies.has(ctx, "trainspotter"))
-            Trophies.sceneEvent(ctx, "train")
-            assertTrue(Trophies.has(ctx, "trainspotter"))
+            repeat(6) { Trophies.sceneEvent(ctx, "surprise") }
+            assertFalse(Trophies.has(ctx, "regular"))
+            Trophies.sceneEvent(ctx, "surprise")
+            assertTrue(Trophies.has(ctx, "regular"))
             repeat(25) { Trophies.launched(ctx, "app$it") }
             assertTrue(Trophies.has(ctx, "explorer"))
             Prefs(ctx).setToggle(Toggles.TROPHIES, false)
             assertFalse(Trophies.earn(ctx, "wish"))
-            assertEquals(listOf("deer", "first_train", "trainspotter", "explorer"), got)
+            assertEquals(listOf("deer", "surprise", "regular", "explorer"), got)
         } finally {
             Trophies.onUnlock = null
             Prefs(ctx).setToggle(Toggles.TROPHIES, true)
@@ -221,22 +221,23 @@ class FunTest {
     }
 
     @Test
-    fun theCheatCodeTogglesTheGoldTrain() {
+    fun theCheatCodeTogglesTheGoldPet() {
         val activity = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
         idle()
         val prefs = Prefs(activity)
-        assertFalse(prefs.goldTrain)
+        assertFalse(prefs.goldPet)
         "UUDDLRLRT".forEach { activity.cheatInput(it) }
-        assertFalse("not yet", prefs.goldTrain)
+        assertFalse("not yet", prefs.goldPet)
         activity.cheatInput('T')
-        assertTrue(prefs.goldTrain)
+        assertTrue(prefs.goldPet)
         assertTrue(Trophies.has(activity, "cheater"))
+        prefs.setToggle(Toggles.PET, true)
         // A wrong move starts again.
         "UUDDX".forEach { activity.cheatInput(it) }
         "LRLRTT".forEach { activity.cheatInput(it) }
-        assertTrue("still on", prefs.goldTrain)
+        assertTrue("still on", prefs.goldPet)
         "UUDDLRLRTT".forEach { activity.cheatInput(it) }
-        assertFalse(prefs.goldTrain)
+        assertFalse(prefs.goldPet)
     }
 
     @Test
@@ -410,8 +411,16 @@ class FunTest {
     }
 
     @Test
-    fun goldAndRainbowTrainsLookDifferent() {
-        assertNotEquals(TrainArt.GOLD.toList(), TrainArt.RAINBOW.toList())
+    fun theGoldPetIsWornOverItsCoat() {
+        val prefs = Prefs(ctx)
+        val kind = Pets.kind("cat")
+        val own = Pets.worn(kind, prefs)
+        prefs.goldPet = true
+        val gold = Pets.worn(kind, prefs)
+        assertNotEquals(own.ink('b'), gold.ink('b'))
+        assertEquals("same eyes", own.ink('e'), gold.ink('e'))
+        prefs.goldPet = false
+        assertEquals(own.key, Pets.worn(kind, prefs).key)
     }
 
     @Test

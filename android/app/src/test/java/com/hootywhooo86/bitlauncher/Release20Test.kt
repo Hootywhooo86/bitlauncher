@@ -48,13 +48,13 @@ class Release20Test {
         val fx = SceneFx().apply { size(160, 320); seasonsOn = false }
         assertFalse("nothing by day", fx.maybeVisit(night = false, dawn = false, scene = "city"))
         assertFalse("no deer in the city", fx.maybeVisit(night = false, dawn = true, scene = "city"))
-        assertTrue(fx.maybeVisit(night = false, dawn = true, scene = "railway"))
+        assertTrue(fx.maybeVisit(night = false, dawn = true, scene = "prairie"))
         assertTrue(fx.busy(false))
-        assertFalse("one at a time", fx.maybeVisit(night = true, dawn = false, scene = "railway"))
+        assertFalse("one at a time", fx.maybeVisit(night = true, dawn = false, scene = "prairie"))
         repeat(1000) { fx.step(false) }
         assertFalse("and it leaves", fx.busy(false))
         fx.visitorsOn = false
-        assertFalse(fx.maybeVisit(night = true, dawn = false, scene = "railway"))
+        assertFalse(fx.maybeVisit(night = true, dawn = false, scene = "prairie"))
         // Summer is still unless it's night (fireflies).
         fx.seasonsOn = true
         fx.season = Seasons.SUMMER
@@ -79,19 +79,19 @@ class Release20Test {
 
     @Test
     fun seasonSheet() {
-        // Each season over the railway at a fitting time, after the effects have run a while.
+        // Each season over the prairie at a fitting time, after the effects have run a while.
         val seasons = listOf(Seasons.AUTUMN to "dusk", Seasons.WINTER to "day", Seasons.SPRING to "dawn", Seasons.SUMMER to "night", Seasons.NEW_YEAR to "night")
         val w = 540
         val h = 1100
         val sheet = Bitmap.createBitmap(w * seasons.size, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(sheet)
         seasons.forEachIndexed { i, (season, time) ->
-            val v = SceneView(ctx).apply { scene = "railway"; timeOfDay = time }
+            val v = SceneView(ctx).apply { scene = "prairie"; timeOfDay = time }
             v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             v.layout(0, 0, w, h)
             v.fx.season = season
-            if (season == Seasons.SPRING) v.fx.maybeVisit(night = false, dawn = true, scene = "railway")
-            if (season == Seasons.SUMMER) v.fx.maybeVisit(night = true, dawn = false, scene = "railway")
+            if (season == Seasons.SPRING) v.fx.maybeVisit(night = false, dawn = true, scene = "prairie")
+            if (season == Seasons.SUMMER) v.fx.maybeVisit(night = true, dawn = false, scene = "prairie")
             repeat(if (season == Seasons.SPRING) 60 else 120) { v.fx.step(time == "night") }
             if (season == Seasons.NEW_YEAR) {
                 var n = 0

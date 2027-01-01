@@ -309,6 +309,20 @@ class Release50Test {
         assertEquals("it's in the backup", setOf("com.a/0"), back)
     }
 
+    @Test
+    fun looksThatAreGoneBecomeNormalOnes() {
+        val prefs = Prefs(ctx)
+        prefs.apply { scene = "railway"; dockStyle = "rail"; kbLook = "rail"; lockStyle = "departures"; chargeStyle = "train" }
+        fun now() = listOf(prefs.scene, prefs.dockStyle, prefs.kbLook, prefs.lockStyle, prefs.chargeStyle)
+        val normal = listOf("prairie", "panel", "classic", "classic", "battery")
+        assertEquals(normal, now())
+        // An old backup too.
+        prefs.restore(org.json.JSONObject().put("scene", "railway").put("dockStyle", "rail").put("chargeStyle", "train"))
+        assertEquals(normal, now())
+        for ((key, list) in listOf(prefs.scene to SceneView.SCENES, prefs.dockStyle to DockStyles.ALL, prefs.chargeStyle to ChargeView.STYLES)) assertTrue(key, list.any { it.first == key })
+        prefs.apply { scene = "none" }
+    }
+
     // ---------------------------------------------------------------- updates and crash notes
 
     @Test

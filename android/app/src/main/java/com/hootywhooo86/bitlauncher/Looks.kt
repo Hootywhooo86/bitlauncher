@@ -16,7 +16,6 @@ object DockStyles {
         "glass" to "Glass shelf",
         "wood" to "Wooden shelf",
         "cartridge" to "Game cartridge",
-        "rail" to "Railway track",
     )
 }
 
@@ -70,25 +69,13 @@ class DockDrawable(context: Context, var style: String) : Drawable() {
                 for (bx in listOf(l + b * 6, R - b * 10)) rect(c, bx, B - b * 2, bx + b * 2, B, dark)
             }
             "cartridge" -> cartridge(c, l, t, R - b * 2, B - b * 2, edge)
-            "rail" -> {
-                // The icons ride a short stretch of track: ties, then two rails.
-                val top = B - b * 6
-                var x = l
-                while (x < R) {
-                    rect(c, x, top + b * 2, x + b * 4, B - b, 0xFF5E3B20.toInt())
-                    x += b * 7
-                }
-                val rail = edge ?: blend(Pixel.MUTED, Pixel.INK, 0.3f)
-                rect(c, l, top + b, R, top + b * 2, rail)
-                rect(c, l, B - b * 2, R, B - b, rail)
-            }
             else -> {
                 panel.border = edge ?: withAlpha(Pixel.MUTED, 120)
                 panel.bounds = r
                 panel.draw(c)
             }
         }
-        if (snow) snowOn(c, l, when (style) { "glass", "wood" -> B - b * 7; "rail" -> B - b * 6; "none" -> B - b; else -> t + b * 3 }, if (style == "wood" || style == "cartridge") R - b * 2 else R)
+        if (snow) snowOn(c, l, when (style) { "glass", "wood" -> B - b * 7; "none" -> B - b; else -> t + b * 3 }, if (style == "wood" || style == "cartridge") R - b * 2 else R)
     }
 
     /** Winter: snow settled along the top of the dock, in lumps. */

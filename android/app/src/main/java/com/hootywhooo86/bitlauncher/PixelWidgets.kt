@@ -290,7 +290,7 @@ object PixelWidgets {
     private fun battery(c: Context, a: Art) {
         val (level, plugged) = battery(c)
         val state = if (!plugged) "" else if (level >= 100) "FULL" else "CHARGING"
-        val gauge = ChargeView(c).apply { style = Prefs(c).chargeStyle.takeIf { it != "train" } ?: "battery"; accent = a.accent; this.level = level; charging = plugged }
+        val gauge = ChargeView(c).apply { style = Prefs(c).chargeStyle; accent = a.accent; this.level = level; charging = plugged }
         /** The gauge you chose for charging, drawn on its own 80 by 26 grid and stretched to fit. */
         fun art(x: Float, y: Float, w: Float) {
             a.canvas.save()
@@ -322,7 +322,7 @@ object PixelWidgets {
     private fun pet(c: Context, a: Art) {
         val prefs = Prefs(c)
         val kind = Pets.kind(prefs.petKind)
-        val coat = Pets.coat(kind, prefs.petCoat)
+        val coat = Pets.worn(kind, prefs)
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val happy = System.currentTimeMillis() < heartUntil
         val asleep = !happy && (hour >= 22 || hour < 7)

@@ -6,7 +6,7 @@ import android.view.Choreographer
  * Runs [onFrame] on every screen refresh (120 a second on the Fold) with the real time since the
  * last one, until it returns false. Things that move by elapsed time on the display's own clock
  * glide evenly; a fixed timer drifts against the refresh and stutters. Only for what the eye
- * follows (the train, the pet), and only while it moves.
+ * follows (the pet), and only while it moves.
  */
 class FrameLoop(private val onFrame: (dtMs: Float) -> Boolean) {
     private var last = 0L

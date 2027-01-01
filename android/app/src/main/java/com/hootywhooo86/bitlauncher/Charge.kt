@@ -15,7 +15,7 @@ class ChargeView(context: Context) : View(context) {
     companion object {
         /** (key, name). */
         val STYLES = listOf(
-            "battery" to "Battery", "hearts" to "Heart containers", "xp" to "XP bar", "train" to "Freight train",
+            "battery" to "Battery", "hearts" to "Heart containers", "xp" to "XP bar",
             "potion" to "Potion", "plant" to "Plant", "blocks" to "Block stack",
         )
         private const val GRID_W = 80 // virtual pixels across
@@ -135,7 +135,6 @@ class ChargeView(context: Context) : View(context) {
         when (style) {
             "hearts" -> hearts(blink)
             "xp" -> xp()
-            "train" -> train()
             "potion" -> potion()
             "plant" -> plant()
             "blocks" -> blocks()
@@ -349,87 +348,6 @@ class ChargeView(context: Context) : View(context) {
         }
     }
 
-    private fun train() {
-        val base = 22f
-        // Rail and ties.
-        px(0f, base, GRID_W.toFloat(), 1f, Pixel.MUTED)
-        for (t in 0 until GRID_W step 4) px(t.toFloat(), base + 1, 2f, 1f, withAlpha(Pixel.MUTED, 140))
-        val x = (GRID_W - TrainArt.length(3)) * level / 100f
-        TrainArt.draw({ x0, y0, w, h, c -> px(x0, y0, w, h, c) }, x, base, accent, 3, if (charging) tick else 0, charging && Pixel.motion(context))
-    }
-}
-
-/**
- * A freight train in pixels: boxcars behind, a diesel leading to the right. Drawn with whatever
- * rectangle function it's given, so the charging animation and the railway scene share it.
- * Units are grid pixels; [base] is the top of the rail.
- */
-object TrainArt {
-    private val CAR_COLORS = intArrayOf(0xFF8E3A2C.toInt(), 0xFF3E5C76.toInt(), 0xFF6B6F2A.toInt(), 0xFF5C4A6E.toInt())
-    /** The cheat code's train. */
-    val GOLD = intArrayOf(0xFFE0A526.toInt(), 0xFFF2C14E.toInt())
-    /** A daily surprise: every car a different colour. */
-    val RAINBOW = intArrayOf(0xFFE5484D.toInt(), 0xFFFF9F1C.toInt(), 0xFFFFD34D.toInt(), 0xFF5FAF4E.toInt(), 0xFF3EA6FF.toInt(), 0xFF7C5CFF.toInt())
-
-    fun length(cars: Int) = cars * 13 + 20
-
-    /** [shade] darkens colours for night; [headlight] shines ahead when it's dark. */
-    fun draw(
-        rect: (Float, Float, Float, Float, Int) -> Unit,
-        x: Float,
-        base: Float,
-        accent: Int,
-        cars: Int,
-        tick: Int,
-        puffing: Boolean,
-        shade: (Int) -> Int = { it },
-        headlight: Boolean = false,
-        carColors: IntArray? = null,
-    ) {
-        val outline = Pixel.SHADOW
-        fun wheels(wx: Float) {
-            rect(wx, base - 1f, 1f, 1f, outline)
-            rect(wx + 2, base - 1f, 1f, 1f, outline)
-        }
-        for (i in 0 until cars) {
-            val cx = x + i * 13
-            val palette = carColors ?: CAR_COLORS
-            val body = shade(palette[i % palette.size])
-            rect(cx, base - 6, 12f, 5f, outline)
-            rect(cx + 0.5f, base - 5.5f, 11f, 4f, body)
-            rect(cx + 0.5f, base - 5.5f, 11f, 1f, blend(body, 0xFFFFFFFF.toInt(), 0.2f))
-            rect(cx + 4.5f, base - 4.5f, 3f, 3f, blend(body, 0xFF000000.toInt(), 0.35f))
-            rect(cx, base - 1.5f, 12f, 0.5f, outline)
-            wheels(cx + 1)
-            wheels(cx + 8)
-            rect(cx + 12, base - 2f, 1f, 0.5f, outline)
-        }
-        // The diesel: long hood, cab at the front with its window, two trucks.
-        val lx = x + cars * 13
-        val body = shade(accent)
-        val dark = blend(body, 0xFF000000.toInt(), 0.4f)
-        rect(lx, base - 7, 20f, 6f, outline)
-        rect(lx + 0.5f, base - 6f, 13f, 4.5f, body)
-        rect(lx + 13.5f, base - 7.5f, 5.5f, 6f, body)
-        rect(lx + 19f, base - 5f, 1f, 3.5f, body)
-        rect(lx + 15f, base - 6.5f, 3f, 2f, if (headlight) 0xFFFFE29A.toInt() else Pixel.BG)
-        rect(lx + 0.5f, base - 6f, 13f, 0.5f, blend(body, 0xFFFFFFFF.toInt(), 0.25f))
-        for (v in 0 until 4) rect(lx + 2 + v * 3f, base - 4.5f, 1.5f, 1.5f, dark)
-        rect(lx + 3, base - 7.5f, 1.5f, 1.5f, outline)
-        rect(lx, base - 1.5f, 20f, 0.5f, outline)
-        val rock = if (tick % 2 == 0) 0.5f else 0f
-        wheels(lx + 1 + rock)
-        wheels(lx + 14 + rock)
-        if (headlight) {
-            rect(lx + 20f, base - 4.5f, 1f, 1f, 0xFFFFE29A.toInt())
-            // A soft beam on the rails ahead.
-            for (b in 0 until 6) rect(lx + 21f + b * 2, base - 4f + b * 0.5f, 2f, 1f, withAlpha(0xFFFFE29A.toInt(), 120 - b * 18))
-        }
-        if (puffing) for (k in 0 until 3) {
-            val age = (tick + k * 3) % 9
-            rect(lx + 3 - age * 1.5f, base - 9 - age * 1.1f, 1.5f, 1.5f, withAlpha(Pixel.MUTED, (220 - age * 24).coerceAtLeast(0)))
-        }
-    }
 }
 
 /** "Full in 1h 12m", from the phone's own estimate; null when it doesn't have one. */

@@ -12,7 +12,7 @@ import java.util.Calendar
 
 /**
  * Shift mode: two home layouts, Home and Work. Which one shows is decided by, in order: a switch
- * you (or a 128bit app like Railtime) made that still holds, then your schedule, then Home.
+ * you (or another 128bit app) made that still holds, then your schedule, then Home.
  */
 object Shift {
     const val HOME = "home"
@@ -69,7 +69,7 @@ object Shift {
     }
 }
 
-/** Lets a 128bit app (Railtime going on or off duty) switch the layout. Only switches between your own two layouts. */
+/** Lets another 128bit app switch the layout. Only switches between your own two layouts. */
 class ShiftReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Shift.ACTION_SET_MODE) return

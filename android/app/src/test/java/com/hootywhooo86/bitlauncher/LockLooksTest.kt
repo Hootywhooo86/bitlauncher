@@ -73,7 +73,6 @@ class LockLooksTest {
                 "rpg" -> assertTrue(shown.any { it.startsWith("Sam: Running late") })
                 "terminal" -> assertTrue(shown.any { it.startsWith("[CHAT x2] Sam: Running late") })
                 "desktop" -> assertTrue(shown.contains("CHAT (2)"))
-                "departures" -> assertTrue(shown.containsAll(listOf("DEPARTURES", "TIME", "CHAT x2")))
                 else -> assertTrue(look.key, shown.any { it.contains("Running late") })
             }
             System.getenv("SHOT_DIR")?.let { dir ->
@@ -220,7 +219,7 @@ class LockUnfoldedTest {
         NotificationHub.replaceAll(listOf(
             Note("a", "chat", 0, "Sam", "Running late", android.app.Notification.VISIBILITY_PUBLIC, null, null, false, false, now),
         ))
-        Prefs(ctx).apply { lockDetail = 2; scene = "railway"; sceneTime = "night"; lockStyle = "classic"; clockFont = "lcd" }
+        Prefs(ctx).apply { lockDetail = 2; scene = "prairie"; sceneTime = "night"; lockStyle = "classic"; clockFont = "lcd" }
         val lock = Robolectric.buildActivity(LockActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(800))
         val root = lock.window.decorView
